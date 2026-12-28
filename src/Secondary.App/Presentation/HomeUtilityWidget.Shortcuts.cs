@@ -18,12 +18,20 @@ namespace Secondary.App.Presentation;
 public sealed partial class HomeUtilityWidget
 {
     private const string ShortcutHintText = "把快捷方式、文件或网址拖进来；点击图标即可运行";
+    internal const int MaxPinnedShortcuts = 24;
     private const double TileWidth = 70;
     private const double TileHeight = 92;
     private const double IconSize = 32;
     private const double LabelWidth = 66;
     private WrapPanel? shortcutGrid;
     private TextBlock? shortcutHint;
+    private readonly List<(Button Tile, Grid IconHost, TextBlock Name)> shortcutTiles = [];
+    private double shortcutScale = 1;
+    private double shortcutTileWidth = TileWidth;
+    private double shortcutTileHeight = TileHeight;
+    private double shortcutIconSize = IconSize;
+    private double shortcutLabelWidth = LabelWidth;
+    private Point shortcutDragStart;
 
     private void RenderShortcuts()
     {
@@ -33,14 +41,14 @@ public sealed partial class HomeUtilityWidget
         body.Children.Add(shortcutHint);
         shortcutGrid = new WrapPanel { Margin = new Thickness(0, 8, 0, 0), Orientation = Orientation.Horizontal };
         body.Children.Add(shortcutGrid);
+        var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var add = ActionButton("＋ 添加快捷方式", () => AddShortcut?.Invoke());
+        add.FontSize = 12; add.MinHeight = 30; add.Height = 30; add.Padding = new Thickness(10, 0, 10, 0);
+        actions.Children.Add(add);
         var openLaunchpad = ActionButton("管理全部快捷方式", () => LaunchShortcutById?.Invoke(this, ManageShortcutsCommand));
-        openLaunchpad.HorizontalAlignment = HorizontalAlignment.Left;
-        openLaunchpad.Margin = new Thickness(2, 4, 2, 0);
-        openLaunchpad.Padding = new Thickness(10, 0, 10, 0);
-        openLaunchpad.Height = 30;
-        openLaunchpad.MinHeight = 30;
-        openLaunchpad.FontSize = 12;
-        body.Children.Add(openLaunchpad);
+        openLaunchpad.FontSize = 12; openLaunchpad.MinHeight = 30; openLaunchpad.Height = 30; openLaunchpad.Padding = new Thickness(10, 0, 10, 0);
+        actions.Children.Add(openLaunchpad);
+        body.Children.Add(actions);
         AllowDrop = true;
         PreviewDragOver += (_, e) =>
         {
@@ -53,7 +61,13 @@ public sealed partial class HomeUtilityWidget
         PreviewDrop += (_, e) =>
         {
             e.Handled = true;
-            if (e.Data.GetData("Secondary.ShortcutId") is string id) { PinShortcut(id); return; }
+            if (e.Data.GetData("Secondary.ShortcutId") is string id)
+            {
+                var target = FindShortcutTile(e.OriginalSource as DependencyObject);
+                if (target is not null && target.Tag is string beforeId) ReorderPinned(id, beforeId);
+                else PinShortcut(id);
+                return;
+            }
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { ImportShortcutFiles(files); return; }
             if (e.Data.GetData(DataFormats.UnicodeText) is string text) ImportShortcutUrl(text);
         };
@@ -76,9 +90,10 @@ public sealed partial class HomeUtilityWidget
     {
         if (shortcutGrid is null) return;
         shortcutGrid.Children.Clear();
+        shortcutTiles.Clear();
         var library = OpenLibrary();
         var all = library.Load();
-        var ids = (Settings.ShortcutIds ?? []).Where(id => all.Any(e => e.Id == id)).Take(12).ToArray();
+        var ids = (Settings.ShortcutIds ?? []).Where(id => all.Any(e => e.Id == id)).Take(MaxPinnedShortcuts).ToArray();
         if (ids.Length == 0)
         {
             var empty = new TextBlock { Text = "（还没有固定的快捷方式）", FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -91,60 +106,105 @@ public sealed partial class HomeUtilityWidget
             var entry = all.First(e => e.Id == id);
             shortcutGrid.Children.Add(CreateShortcutTile(entry));
         }
+        UpdateShortcutLayout(shortcutScale);
     }
 
     // One launcher tile: the target's real icon above a one-or-two-line name. Websites have no
     // icon on disk, so they get a coloured initial badge instead of a blank square.
     private FrameworkElement CreateShortcutTile(ShortcutEntry entry)
     {
-        var icon = ShortcutIcons.For(entry);
-        FrameworkElement visual;
-        if (icon is not null)
-        {
-            var image = new Image { Source = icon, Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-            visual = image;
-        }
-        else
-        {
-            visual = new Border
-            {
-                Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(9),
-                Background = ShortcutIcons.FallbackBrush(entry.Name),
-                Child = new TextBlock
-                {
-                    Text = ShortcutIcons.Initial(entry.Name), Foreground = Brushes.White, FontSize = 16,
-                    FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
-            };
-        }
-        var iconHost = new Grid { Height = IconSize, HorizontalAlignment = HorizontalAlignment.Center };
-        iconHost.Children.Add(visual);
+        var iconHost = new Grid { Height = shortcutIconSize, HorizontalAlignment = HorizontalAlignment.Center };
+        iconHost.Children.Add(ShortcutIcons.Visual(entry, shortcutIconSize));
         var name = new TextBlock
         {
-            Text = entry.Name, FontSize = 10, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
-            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxHeight = 28, Width = LabelWidth
+            Text = entry.Name, FontSize = Math.Clamp(10 * shortcutScale, 9, 12), TextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 28, Width = shortcutLabelWidth
         };
-        var stack = new StackPanel { Width = LabelWidth };
+        var stack = new StackPanel { Width = shortcutLabelWidth };
         stack.Children.Add(iconHost);
         stack.Children.Add(name);
         var tile = new Button
         {
-            Content = stack, Width = TileWidth, Height = TileHeight, MinWidth = 0, MinHeight = 0,
-            Padding = new Thickness(0, 10, 0, 6), Margin = new Thickness(1, 0, 1, 4),
+            Content = stack, Width = shortcutTileWidth, Height = shortcutTileHeight, MinWidth = 0, MinHeight = 0,
+            Padding = new Thickness(0, 10, 0, 6), Margin = new Thickness(1, 0, 1, 4), Tag = entry.Id,
             ToolTip = string.Join("\n", entry.Steps!.Select(s => $"{s.Kind}: {s.Target}"))
         };
         System.Windows.Automation.AutomationProperties.SetName(tile, entry.Name);
         System.Windows.Automation.AutomationProperties.SetHelpText(tile, ShortcutIcons.IsWebsite(entry.Steps![0].Target) ? "网站" : entry.Steps![0].Target);
         tile.Click += (_, _) => LaunchShortcutById?.Invoke(this, entry.Id);
+        tile.PreviewMouseLeftButtonDown += (_, e) => shortcutDragStart = e.GetPosition(tile);
+        tile.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton == MouseButtonState.Pressed && (e.GetPosition(tile) - shortcutDragStart).Length > 8)
+                DragDrop.DoDragDrop(tile, new DataObject("Secondary.ShortcutId", entry.Id), DragDropEffects.Move);
+        };
         var menu = new ContextMenu();
-        var unpin = new MenuItem { Header = "从此组件移除" };
-        unpin.Click += (_, _) => Pin(entry.Id, remove: true);
-        menu.Items.Add(unpin);
+        foreach (var (label, action) in new (string, Action)[]
+        {
+            ("编辑", () => EditShortcutById?.Invoke(this, entry.Id)),
+            ("上移", () => MovePinned(entry.Id, -1)),
+            ("下移", () => MovePinned(entry.Id, 1)),
+            ("从此组件移除", () => Pin(entry.Id, remove: true))
+        })
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
         tile.ContextMenu = menu;
+        shortcutTiles.Add((tile, iconHost, name));
         return tile;
+    }
+
+    internal void UpdateShortcutLayout(double scale)
+    {
+        if (shortcutGrid is null) return;
+        shortcutScale = scale;
+        if (shortcutTiles.Count == 0) return;
+        shortcutTileWidth = Math.Clamp(Math.Round(TileWidth * scale), 56, 78);
+        shortcutTileHeight = Math.Clamp(Math.Round(TileHeight * scale), 76, 98);
+        shortcutIconSize = Math.Clamp(Math.Round(IconSize * scale), 26, 38);
+        shortcutLabelWidth = Math.Max(48, shortcutTileWidth - 4);
+        var nameSize = Math.Clamp(10 * scale, 9, 12);
+        foreach (var (tile, iconHost, name) in shortcutTiles)
+        {
+            tile.Width = shortcutTileWidth;
+            tile.Height = shortcutTileHeight;
+            iconHost.Height = shortcutIconSize;
+            if (iconHost.Children.OfType<FrameworkElement>().FirstOrDefault() is { } visual)
+            {
+                visual.Width = shortcutIconSize;
+                visual.Height = shortcutIconSize;
+                if (visual is Border { Child: TextBlock badge }) badge.FontSize = Math.Max(11, shortcutIconSize * 0.5);
+            }
+            name.Width = shortcutLabelWidth;
+            name.FontSize = nameSize;
+            if (tile.Content is StackPanel stack) stack.Width = shortcutLabelWidth;
+        }
+    }
+
+    private static Button? FindShortcutTile(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is Button { Tag: string } button) return button;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
+    }
+
+    private void CommitPinned(string[] next)
+    {
+        if (SaveRequested?.Invoke(Settings with { ShortcutIds = next }) != true)
+        {
+            if (shortcutHint is not null) shortcutHint.Text = "固定失败；请检查首页设置能否保存。";
+            return;
+        }
+        Settings = Settings with { ShortcutIds = next };
+        if (shortcutHint is not null) shortcutHint.Text = ShortcutHintText;
+        RefreshShortcuts();
+        NotifyShortcutLibraryChanged();
     }
 
     private void Pin(string id, bool remove = false)
@@ -152,14 +212,33 @@ public sealed partial class HomeUtilityWidget
         if (!remove && !OpenLibrary().Load().Any(e => e.Id == id))
         { if (shortcutHint is not null) shortcutHint.Text = "这个快捷方式已不存在。"; return; }
         var current = Settings.ShortcutIds ?? [];
-        var next = remove ? current.Where(x => x != id).ToArray() : current.Append(id).Distinct().Take(12).ToArray();
-        if (SaveRequested?.Invoke(Settings with { ShortcutIds = next }) == true)
+        var next = remove ? current.Where(x => x != id).ToArray() : current.Append(id).Distinct().ToArray();
+        if (next.Length > MaxPinnedShortcuts)
         {
-            Settings = Settings with { ShortcutIds = next };
-            if (shortcutHint is not null) shortcutHint.Text = ShortcutHintText;
-            RefreshShortcuts();
+            if (shortcutHint is not null) shortcutHint.Text = $"首页组件最多固定 {MaxPinnedShortcuts} 个；请先移除一个再固定。";
+            return;
         }
-        else if (shortcutHint is not null) shortcutHint.Text = "固定失败；请检查首页设置能否保存。";
+        CommitPinned(next);
+    }
+
+    private void MovePinned(string id, int delta)
+    {
+        var current = Settings.ShortcutIds ?? [];
+        var index = Array.IndexOf(current, id);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= current.Length) return;
+        var next = current.ToArray();
+        (next[index], next[target]) = (next[target], next[index]);
+        CommitPinned(next);
+    }
+
+    private void ReorderPinned(string id, string beforeId)
+    {
+        var current = (Settings.ShortcutIds ?? []).Where(x => x != id).ToArray();
+        var index = Array.IndexOf(current, beforeId);
+        if (index < 0) return;
+        var next = current.Take(index).Append(id).Concat(current.Skip(index)).Take(MaxPinnedShortcuts).ToArray();
+        CommitPinned(next);
     }
 
     private void Import(string[] files)
@@ -185,12 +264,11 @@ public sealed partial class HomeUtilityWidget
             added.Add(valid.Id);
         }
         if (!library.Save(all)) { if (shortcutHint is not null) shortcutHint.Text = library.Error ?? "保存失败。"; return; }
-        var ids = (Settings.ShortcutIds ?? []).Concat(added).Distinct().Take(12).ToArray();
-        if (SaveRequested?.Invoke(Settings with { ShortcutIds = ids }) == true)
-        {
-            Settings = Settings with { ShortcutIds = ids };
-            if (shortcutHint is not null) shortcutHint.Text = ShortcutHintText;
-            RefreshShortcuts();
-        }
+        var pinned = Settings.ShortcutIds ?? [];
+        var slots = Math.Max(0, MaxPinnedShortcuts - pinned.Length);
+        var ids = pinned.Concat(added.Take(slots)).Distinct().Take(MaxPinnedShortcuts).ToArray();
+        CommitPinned(ids);
+        if (shortcutHint is not null && added.Count > slots)
+            shortcutHint.Text = $"已添加 {added.Count} 个快捷方式；首页组件最多固定 {MaxPinnedShortcuts} 个，其余可在「快捷导航」中使用。";
     }
 }

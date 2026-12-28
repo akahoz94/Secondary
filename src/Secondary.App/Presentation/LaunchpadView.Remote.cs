@@ -26,8 +26,8 @@ public sealed partial class LaunchpadView
         .SelectMany(p => p.Children.OfType<Button>()).Where(b => b.Tag is RemoteTile);
     private bool RemoteShown => remoteList is not null && remote?.State == LinkState.Connected;
     private string[] RemoteGroups => RemoteShown ? remoteList!.Entries.Select(e => e.Group).Distinct().ToArray() : [];
-    private IEnumerable<RemoteTile> VisibleRemote(string? group) => RemoteShown
-        ? ShortcutPolicy.Filter(remoteList!.Entries, "", group).Select(e => new RemoteTile(e, remoteList.Approved.Contains(e.Id))) : [];
+    private IEnumerable<RemoteTile> VisibleRemote(string? group, string search) => RemoteShown
+        ? ShortcutPolicy.Filter(remoteList!.Entries, search, group).Select(e => new RemoteTile(e, remoteList.Approved.Contains(e.Id))) : [];
 
     public void AttachRemote(ConnectionController? controller)
     {
@@ -64,9 +64,9 @@ public sealed partial class LaunchpadView
     {
         var entry = item.Entry;
         var body = new StackPanel();
-        var icon = new TextBlock { Text = entry.Icon, FontSize = 30, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
-        icon.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
-        body.Children.Add(icon);
+        var iconHost = new Grid { Height = 48, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+        iconHost.Children.Add(ShortcutIcons.Visual(entry, 40));
+        body.Children.Add(iconHost);
         body.Children.Add(new TextBlock { Text = entry.Name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         body.Children.Add(new TextBlock { Text = $"{entry.Steps!.Length} 步 · 主机" + (item.Approved ? "" : " · 需确认"), TextAlignment = TextAlignment.Center, FontSize = 11, Margin = new Thickness(0, 6, 0, 0), Opacity = .7 });
         var tile = new Button { Content = body, Width = 180, Height = 144, Margin = horizontal ? new Thickness(0, 0, 12, 10) : new Thickness(0, 0, 12, 12), Tag = item };

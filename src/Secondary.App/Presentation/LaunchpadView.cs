@@ -23,6 +23,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     private readonly ShortcutRunner runner;
     private ShortcutEntry[] entries;
     private readonly ComboBox groups = new() { MinWidth = 140, Margin = new Thickness(0,0,8,8) };
+    private readonly TextBox search = new() { MinWidth = 160, Width = 220, Margin = new Thickness(0,0,8,8), ToolTip = "搜索名称、分组或目标（Ctrl+F）" };
     private readonly ScrollViewer groupViewport = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };
     private readonly StackPanel groupSections = new();
@@ -35,9 +36,14 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     private bool filtering, reviewing, disposed;
     private Point dragStart;
     public Func<bool> CanRun { get; set; } = () => true;
+    // Wired by MainWindow so launchpad tiles can be pinned to the home shortcuts widget.
+    public static Func<string, bool, bool>? PinToHome;
+    public static Func<string[]>? HomePinnedIds;
     public int EntryCount => entries.Length;
     public string GroupLayout => library.GroupLayout;
     public string LibraryPath => libraryPath;
+    public string[] GroupNames => entries.Select(e => e.Group).Concat(library.Pending.Select(e => e.Group))
+        .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
     // Called by the home-page shortcuts widget to run a pinned entry through the same
     // confirmation/approval flow used by the launchpad tiles.
     public Task LaunchById(string id)
@@ -68,16 +74,23 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         Children.Add(new TextBlock { Text = "拖入桌面快捷方式、文件或文件夹即可添加；拖动现有快捷方式可排序。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,20) });
         var toolbar = new WrapPanel(); toolbar.Children.Add(groups);
         System.Windows.Automation.AutomationProperties.SetName(groups,"快捷方式分组");
+        EditorMenu.SetEnabled(search, true);
+        System.Windows.Automation.AutomationProperties.SetName(search,"搜索快捷方式");
+        search.SetResourceReference(StyleProperty,"WidgetInput");
+        search.TextChanged += (_, _) => RenderTiles();
+        toolbar.Children.Add(search);
         layoutToggle = ShortcutDialogs.Button("",ToggleGroupLayout);
         layoutToggle.Margin = new Thickness(0,0,8,8);
         System.Windows.Automation.AutomationProperties.SetName(layoutToggle,"切换分组排列方向");
         toolbar.Children.Add(layoutToggle);
         toolbar.Children.Add(ShortcutDialogs.Button("＋ 添加",Add));
         toolbar.Children.Add(ShortcutDialogs.Button("名称排序",() => Save(entries.OrderBy(e => e.Name,StringComparer.CurrentCultureIgnoreCase).ToArray())));
+        toolbar.Children.Add(ShortcutDialogs.Button("全部信任",TrustAll));
         toolbar.Children.Add(ShortcutDialogs.Button("导出设置",Export));
         toolbar.Children.Add(ShortcutDialogs.Button("导入设置",Import));
         cancel = ShortcutDialogs.Button("取消执行",Cancel); cancel.IsEnabled = false;
         toolbar.Children.Add(cancel); Children.Add(toolbar);
+        PreviewKeyDown += OnPreviewKeyDown;
         groupViewport.Content = groupSections; Children.Add(groupViewport); Children.Add(status);
         Loaded += (_, _) => AttachViewport();
         Unloaded += (_, _) => { if (reviewing) Cancel(); DetachViewport(); };
@@ -93,7 +106,9 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     private bool Save(ShortcutEntry[] next)
     {
         if (!library.Save(next)) { status.Text = "保存失败：" + library.Error; return false; }
-        entries = next; Refresh(); status.Text = "已保存；没有执行任何操作。"; return true;
+        entries = next; Refresh(); status.Text = "已保存；没有执行任何操作。";
+        HomeUtilityWidget.NotifyShortcutLibraryChanged();
+        return true;
     }
     private void ToggleGroupLayout()
     {
@@ -125,9 +140,10 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         groupViewport.HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         // Main-computer and pending shortcuts share the groups, marked on their tiles.
         var selectedGroup = groups.SelectedIndex > 0 ? groups.SelectedItem as string : null;
-        var visible = ShortcutPolicy.Filter(entries,"",selectedGroup).Select(e => (Entry: e, Remote: (RemoteTile?)null, Pending: false))
-            .Concat(VisibleRemote(selectedGroup).Select(r => (r.Entry, Remote: (RemoteTile?)r, Pending: false)))
-            .Concat(ShortcutPolicy.Filter(library.Pending,"",selectedGroup).Select(e => (Entry: e, Remote: (RemoteTile?)null, Pending: true))).ToArray();
+        var query = search.Text.Trim();
+        var visible = ShortcutPolicy.Filter(entries,query,selectedGroup).Select(e => (Entry: e, Remote: (RemoteTile?)null, Pending: false))
+            .Concat(VisibleRemote(selectedGroup,query).Select(r => (r.Entry, Remote: (RemoteTile?)r, Pending: false)))
+            .Concat(ShortcutPolicy.Filter(library.Pending,query,selectedGroup).Select(e => (Entry: e, Remote: (RemoteTile?)null, Pending: true))).ToArray();
         foreach (var group in visible.GroupBy(e => e.Entry.Group).OrderBy(g => g.Key,StringComparer.CurrentCultureIgnoreCase))
         {
             var section = new StackPanel { MinWidth = horizontal ? 200 : 0,
@@ -155,7 +171,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
             };
             groupSections.Children.Add(section);
         }
-        if (groupSections.Children.Count == 0) groupSections.Children.Add(new TextBlock { Text = entries.Length == 0 && library.Pending.Length == 0 && RemoteGroups.Length == 0 ? "还没有快捷方式\n添加常用程序、文件夹、网站，或建立自己的步骤式巨集。" : "没有符合条件的快捷方式", TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Margin = new Thickness(8,24,8,24) });
+        if (groupSections.Children.Count == 0) groupSections.Children.Add(new TextBlock { Text = query.Length > 0 ? $"没有匹配「{query}」的快捷方式" : entries.Length == 0 && library.Pending.Length == 0 && RemoteGroups.Length == 0 ? "还没有快捷方式\n添加常用程序、文件夹、网站，或建立自己的步骤式巨集。" : "没有符合条件的快捷方式", TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Margin = new Thickness(8,24,8,24) });
         Dispatcher.BeginInvoke(UpdateHorizontalExtent,DispatcherPriority.Loaded);
     }
     private void AttachViewport()
@@ -204,7 +220,10 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     }
     private Button CreateTile(ShortcutEntry entry, bool horizontal)
     {
-        var body = new StackPanel(); var icon = new TextBlock { Text = entry.Icon, FontSize = 30, TextAlignment = TextAlignment.Center, Margin = new Thickness(0,0,0,12) }; icon.SetResourceReference(TextBlock.ForegroundProperty,"AccentBrush"); body.Children.Add(icon);
+        var body = new StackPanel();
+        var iconHost = new Grid { Height = 48, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,0,0,8) };
+        iconHost.Children.Add(ShortcutIcons.Visual(entry, 40));
+        body.Children.Add(iconHost);
         body.Children.Add(new TextBlock { Text = entry.Name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         body.Children.Add(new TextBlock { Text = $"{entry.Steps!.Length} 步", TextAlignment = TextAlignment.Center, FontSize = 11, Margin = new Thickness(0,6,0,0), Opacity = .7 });
         var tile = new Button { Content = body, Width = 180, Height = 144,
@@ -222,8 +241,10 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         tile.DragOver += (_, e) => { if (e.Data.GetDataPresent("Secondary.ShortcutId")) { e.Effects = DragDropEffects.Move; e.Handled = true; } };
         tile.Drop += (_, e) => { if (e.Data.GetData("Secondary.ShortcutId") is string id) { Save(ShortcutPolicy.MoveToGroup(entries,id,entry.Group,entry.Id)); e.Handled = true; } };
         var menu = new ContextMenu();
+        var pinned = HomePinnedIds?.Invoke() ?? [];
         foreach (var (label,action) in new (string,Action)[] {
             ("编辑",() => Edit(entry)),
+            (pinned.Contains(entry.Id) ? "从首页组件移除" : "固定到首页组件",() => PinEntry(entry.Id, !pinned.Contains(entry.Id))),
             ("复制",() => Edit(entry with { Id = Guid.NewGuid().ToString("N"), Name = entry.Name + " 副本" })),
             ("往前移",() => MoveBy(entry,-1)),("往后移",() => MoveBy(entry,1)),
             ("下次执行重新确认",() => Save(entries.Select(e => e.Id == entry.Id ? e with { ApprovedFingerprint = null } : e).ToArray())),
@@ -250,6 +271,48 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         if (!changed.Main) SaveLocal(changed.Entry);
         else if (entries.Any(e => e.Id == changed.Entry.Id)) _ = MoveToMainAsync(changed.Entry,() => Save(entries.Where(e => e.Id != changed.Entry.Id).ToArray()));
         else _ = SaveRemoteAsync(changed.Entry);
+    }
+    private void PinEntry(string id, bool pin)
+    {
+        if (PinToHome is null) { status.Text = "首页快捷方式组件尚未就绪。"; return; }
+        if (!PinToHome(id, pin)) { status.Text = pin ? "首页组件已达固定上限，请先移除一个。" : "该快捷方式未固定在首页组件。"; return; }
+        status.Text = pin ? "已固定到首页「快捷方式」组件；点击首页图标即可直接运行。" : "已从首页组件移除；快捷方式本身仍保留在快捷导航。";
+        RenderTiles();
+    }
+    public void EditById(string id)
+    {
+        var entry = entries.FirstOrDefault(e => e.Id == id);
+        if (entry is not null) Edit(entry);
+    }
+    private void TrustAll()
+    {
+        if (entries.Length == 0) { status.Text = "目前没有可信任的快捷方式。"; return; }
+        var summary = string.Join("\n", entries.Select(e => "• " + e.Name + "：" + string.Join(" → ", e.Steps!.Select(s => s.Target))));
+        if (!ShortcutDialogs.Confirm(Owner, "批量信任所有快捷方式",
+            "确认后，本页所有快捷方式首次执行时不再逐个询问；以后步骤或脚本内容变更时仍会重新确认。\n\n" + summary, "全部信任")) return;
+        var next = new List<ShortcutEntry>();
+        var skipped = 0;
+        foreach (var entry in entries)
+        {
+            try { next.Add(entry with { ApprovedFingerprint = ShortcutApproval.Fingerprint(entry, executor.Review(entry)) }); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { next.Add(entry); skipped++; }
+        }
+        if (Save(next.ToArray()))
+            status.Text = skipped == 0 ? $"已信任本页 {next.Count} 个快捷方式；仍不会自动启动任何目标。"
+                : $"已信任 {next.Count - skipped} 个；{skipped} 个因脚本无法读取仍需首次确认。";
+    }
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        { search.Focus(); search.SelectAll(); e.Handled = true; return; }
+        if (!ReferenceEquals(Keyboard.FocusedElement, search)) return;
+        if (e.Key == Key.Escape)
+        { if (search.Text.Length > 0) { search.Text = ""; e.Handled = true; } return; }
+        if (e.Key == Key.Enter)
+        {
+            var tiles = LocalTiles.ToArray();
+            if (tiles.Length == 1) { tiles[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); e.Handled = true; }
+        }
     }
     private string? MainName => remote is { State: Secondary.Shared.Connection.LinkState.Connected } link ? link.ConnectedName ?? "主机" : null;
     private void SaveLocal(ShortcutEntry changed) =>

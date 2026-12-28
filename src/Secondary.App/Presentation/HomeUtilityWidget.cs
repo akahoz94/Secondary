@@ -40,7 +40,12 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
     // Set by MainWindow so pinned shortcuts can reuse the launchpad's confirmation + execution flow.
     // The widget is passed along so multiple windows never cross-trigger each other.
     public static Action<HomeUtilityWidget, string>? LaunchShortcutById;
+    public static Action<HomeUtilityWidget, string>? EditShortcutById;
+    public static Action? AddShortcut;
     public static Func<HomeUtilityWidget, string>? ShortcutsFilePath;
+    // Raised when the shared shortcuts library or a widget's pinned ids change, so all widgets stay in sync.
+    public static event Action? ShortcutLibraryChanged;
+    public static void NotifyShortcutLibraryChanged() => ShortcutLibraryChanged?.Invoke();
     public HomeUtilityWidget(HomeWidgetSettings settings) : this(settings, WeatherDataService.Shared) { }
     internal HomeUtilityWidget(HomeWidgetSettings settings, AiUsageService usageSource) : this(settings, WeatherDataService.Shared, usageSource) { }
     internal HomeUtilityWidget(HomeWidgetSettings settings, WeatherDataService weatherSource, AiUsageService? usageSource = null)

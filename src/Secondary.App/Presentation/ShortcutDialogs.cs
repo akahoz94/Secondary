@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,6 +11,8 @@ namespace Secondary.App.Presentation;
 
 public static class ShortcutDialogs
 {
+    // Existing group names offered as quick picks in the editor (wired by MainWindow).
+    public static Func<string[]>? KnownGroups { get; set; }
     public static Button Button(string text, Action click)
     { var button = new Button { Content = text, Margin = new Thickness(0,0,8,8) }; button.Click += (_, _) => click(); return button; }
     public static TextBox Field(Panel panel, string label, string value, int max = 4096)
@@ -44,7 +47,16 @@ public static class ShortcutDialogs
         basic.Children.Add(new TextBlock { Text = "基本数据", FontSize = 16, FontWeight = FontWeights.SemiBold });
         var name = Field(basic,"名称",entry.Name,80);
         var metadata = new WrapPanel(); var groupPanel = new StackPanel { Width = 200, Margin = new Thickness(0,0,16,0) }; var iconPanel = new StackPanel { Width = 120 };
-        var group = Field(groupPanel,"分组",entry.Group,40); var icon = Field(iconPanel,"图标／符号",entry.Icon,8); metadata.Children.Add(groupPanel); metadata.Children.Add(iconPanel); basic.Children.Add(metadata);
+        var group = Field(groupPanel,"分组",entry.Group,40);
+        var known = KnownGroups?.Invoke() ?? [];
+        if (known.Length > 0)
+        {
+            var picks = new ComboBox { Margin = new Thickness(0, 6, 0, 0), MinHeight = 34, ToolTip = "选择已有分组" };
+            foreach (var groupName in known) picks.Items.Add(groupName);
+            picks.SelectionChanged += (_, _) => { if (picks.SelectedItem is string chosen) group.Text = chosen; };
+            groupPanel.Children.Add(picks);
+        }
+        var icon = Field(iconPanel,"图标／符号",entry.Icon,8); metadata.Children.Add(groupPanel); metadata.Children.Add(iconPanel); basic.Children.Add(metadata);
         panel.Children.Add(Surface(basic));
         var stepHeading = new TextBlock { Text = "执行步骤", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,22,0,6) }; panel.Children.Add(stepHeading);
         var help = new TextBlock { Text = "由上往下依序执行；简单快捷方式只需一个「开启」步骤。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,14) }; help.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); panel.Children.Add(help);
@@ -109,6 +121,55 @@ public static class ShortcutDialogs
         var border = new Border { Child = child, Padding = new Thickness(16), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Margin = new Thickness(0,0,0,12) };
         border.SetResourceReference(Border.BackgroundProperty,"InsetBrush"); border.SetResourceReference(Border.BorderBrushProperty,"LineBrush"); return border;
     }
+    // Pick a real program listed in the Windows Start Menu instead of typing its .lnk path by hand.
+    private static string? PickStartMenuProgram(Window owner)
+    {
+        var roots = new[] { Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), Environment.GetFolderPath(Environment.SpecialFolder.Programs) }
+            .Where(root => !string.IsNullOrWhiteSpace(root) && Directory.Exists(root)).ToArray();
+        var programs = new List<(string Name, string Path)>();
+        foreach (var root in roots)
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                {
+                    var ext = Path.GetExtension(file).ToLowerInvariant();
+                    if (ext is not (".lnk" or ".exe")) continue;
+                    var name = Path.GetFileNameWithoutExtension(file);
+                    if (!string.IsNullOrWhiteSpace(name)) programs.Add((name, file));
+                    if (programs.Count >= 800) break;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var unique = programs.GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First()).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var dialog = new Window { Owner = owner, Title = "从开始菜单选择程序", Width = 540, Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            ResizeMode = ResizeMode.CanResize, FontFamily = owner.FontFamily, FontSize = 14, Resources = owner.Resources };
+        dialog.SetResourceReference(Window.BackgroundProperty, "SheetBrush");
+        dialog.SetResourceReference(Window.ForegroundProperty, "TextBrush");
+        var layout = new DockPanel { Margin = new Thickness(20) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = Button("取消", () => dialog.DialogResult = false); cancel.IsCancel = true;
+        var ok = Button("选择", () => dialog.DialogResult = true); ok.SetResourceReference(Control.BackgroundProperty, "SelectedBrush");
+        actions.Children.Add(cancel); actions.Children.Add(ok);
+        DockPanel.SetDock(actions, Dock.Bottom); layout.Children.Add(actions);
+        var filter = new TextBox { MinHeight = 36, Margin = new Thickness(0, 0, 0, 10), ToolTip = "输入程序名称筛选" };
+        EditorMenu.SetEnabled(filter, true);
+        DockPanel.SetDock(filter, Dock.Top); layout.Children.Add(filter);
+        var list = new ListBox();
+        void Fill(string query)
+        {
+            list.Items.Clear();
+            foreach (var (name, path) in unique)
+                if (query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase) || path.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    list.Items.Add(new ListBoxItem { Content = name + "  —  " + path, Tag = path });
+        }
+        filter.TextChanged += (_, _) => Fill(filter.Text.Trim());
+        list.MouseDoubleClick += (_, _) => { if (list.SelectedItem is ListBoxItem) dialog.DialogResult = true; };
+        Fill(""); layout.Children.Add(list);
+        dialog.Content = layout;
+        return dialog.ShowDialog() == true && list.SelectedItem is ListBoxItem { Tag: string chosen } ? chosen : null;
+    }
     private sealed class StepEditor : StackPanel
     {
         private readonly string kind;
@@ -125,7 +186,24 @@ public static class ShortcutDialogs
                 title = Field(this,"完整窗口标题 · 必须唯一吻合",step.WindowTitle,512);
                 return;
             }
-            var browse = Button("浏览文件…",() => { var picker = new OpenFileDialog { Filter = kind == "Script" ? "脚本|*.ps1;*.bat;*.cmd" : "所有文件|*.*", CheckFileExists = true }; if (picker.ShowDialog(Window.GetWindow(this) ?? owner) == true) target.Text = picker.FileName; }); browse.HorizontalAlignment = HorizontalAlignment.Right; browse.Margin = new Thickness(0,8,0,0); Children.Add(browse);
+            var browseRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,8,0,0) };
+            var browse = Button("浏览文件…",() => { var picker = new OpenFileDialog { Filter = kind == "Script" ? "脚本|*.ps1;*.bat;*.cmd" : "所有文件|*.*", CheckFileExists = true }; if (picker.ShowDialog(Window.GetWindow(this) ?? owner) == true) target.Text = picker.FileName; });
+            browseRow.Children.Add(browse);
+            if (kind == "Open")
+            {
+                var folder = Button("浏览文件夹…",() =>
+                {
+                    var picker = new OpenFolderDialog { Title = "选择文件夹" };
+                    if (picker.ShowDialog(Window.GetWindow(this) ?? owner) == true) target.Text = picker.FolderName;
+                });
+                browseRow.Children.Add(folder);
+                var startMenu = Button("开始菜单程序…",() =>
+                {
+                    if (PickStartMenuProgram(Window.GetWindow(this) ?? owner) is { } chosen) target.Text = chosen;
+                });
+                browseRow.Children.Add(startMenu);
+            }
+            Children.Add(browseRow);
             var advanced = new StackPanel { Visibility = step.Arguments.Length > 0 || step.WorkingDirectory.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
             var expand = Button("进阶选项  ⌄",() => advanced.Visibility = advanced.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible); expand.HorizontalAlignment = HorizontalAlignment.Left; expand.Margin = new Thickness(0,12,0,0); Children.Add(expand); Children.Add(advanced);
             if (kind == "Open") args = Field(advanced,"启动参数 · 仅程序适用",step.Arguments);

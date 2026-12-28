@@ -477,7 +477,10 @@ internal static class Program
             }
             layoutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window,root,1200,820);
             Check(view.GroupLayout == "Vertical", "Group arrangement switches back to vertical");
-            Check(!Descendants(view).OfType<TextBox>().Any(), "The launchpad has no search box");
+            var search = Descendants(view).OfType<TextBox>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "搜索快捷方式");
+            search.Text = "文件入口"; Flush();
+            Check(Descendants(view).OfType<Button>().Count(b => b.Content is StackPanel) == 1, "Launchpad search filters visible tiles");
+            search.Text = ""; Flush();
             var groups = Descendants(view).OfType<ComboBox>().Single(); groups.SelectedItem = "游戏"; Flush();
             Check(Descendants(view).OfType<Button>().Count(b => b.Content is StackPanel) == 1, "Launchpad group filters visible tiles");
             groups.SelectedIndex = 0; Layout(window,root,560,820);

@@ -22,9 +22,9 @@ public sealed partial class LaunchpadView
     private Button CreatePendingTile(ShortcutEntry entry, bool horizontal)
     {
         var body = new StackPanel { Opacity = .65 };
-        var icon = new TextBlock { Text = entry.Icon, FontSize = 30, TextAlignment = TextAlignment.Center, Margin = new Thickness(0,0,0,12) };
-        icon.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush");
-        body.Children.Add(icon);
+        var iconHost = new Grid { Height = 48, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,0,0,8) };
+        iconHost.Children.Add(ShortcutIcons.Visual(entry, 40));
+        body.Children.Add(iconHost);
         body.Children.Add(new TextBlock { Text = entry.Name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         body.Children.Add(new TextBlock { Text = $"{entry.Steps!.Length} 步 · 待处理", TextAlignment = TextAlignment.Center, FontSize = 11, Margin = new Thickness(0,6,0,0) });
         var tile = new Button { Content = body, Width = 180, Height = 144, Margin = horizontal ? new Thickness(0,0,12,10) : new Thickness(0,0,12,12), Tag = new PendingTile(entry) };

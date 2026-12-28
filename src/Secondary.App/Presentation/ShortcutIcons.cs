@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -43,6 +44,30 @@ internal static class ShortcutIcons
 
     public static bool IsWebsite(string? target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+
+    // The shared tile visual: real shell icon when available, otherwise a coloured initial badge.
+    // Both the home shortcuts widget and the full launchpad use this so icons stay consistent.
+    public static FrameworkElement Visual(ShortcutEntry entry, double size)
+    {
+        var icon = For(entry);
+        if (icon is not null)
+        {
+            var image = new Image { Source = icon, Width = size, Height = size, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            return image;
+        }
+        return new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(Math.Max(4, size * 0.28)),
+            Background = FallbackBrush(entry.Name),
+            Child = new TextBlock
+            {
+                Text = Initial(entry.Name), Foreground = Brushes.White, FontSize = Math.Max(11, size * 0.5),
+                FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
 
     // First meaningful character of a name, used on the fallback badge.
     public static string Initial(string name)

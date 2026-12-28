@@ -33,7 +33,12 @@ internal static class LaunchpadOptimizationChecks
             ]), "Launchpad optimization fixtures save without executing targets");
             using var view = new LaunchpadView(path) { Resources = window.Resources };
             Layout(view);
-            check(!Descendants(view).OfType<TextBox>().Any() && Tiles(view).Length == 3, "The launchpad has no search box and shows every tile");
+            var search = Descendants(view).OfType<TextBox>().Single(b => AutomationProperties.GetName(b) == "搜索快捷方式");
+            check(Tiles(view).Length == 3, "The launchpad shows every tile before filtering");
+            search.Text = "Alpha"; Layout(view);
+            check(Tiles(view).Length == 1 && AutomationProperties.GetName(Tiles(view)[0]) == "Alpha",
+                "Search filters tiles by name immediately");
+            search.Text = ""; Layout(view);
             var groups = Descendants(view).OfType<ComboBox>().Single(); groups.SelectedItem = "Play";
             check(Tiles(view).Length == 1 && AutomationProperties.GetName(Tiles(view)[0]) == "Beta",
                 "A group change immediately filters the tiles");

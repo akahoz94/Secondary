@@ -51,12 +51,19 @@ public partial class MainWindow : Window
         ShortcutsPage.Children.Add(Launchpad);
         HomeUtilityWidget.LaunchShortcutById = (widget, id) =>
             ((Window.GetWindow(widget) as MainWindow) ?? this).HandleHomeShortcut(id);
+        HomeUtilityWidget.EditShortcutById = (widget, id) =>
+            ((Window.GetWindow(widget) as MainWindow) ?? this).Launchpad.EditById(id);
+        HomeUtilityWidget.AddShortcut = () => Launchpad.Add();
         HomeUtilityWidget.ShortcutsFilePath = widget =>
         {
             var owner = Window.GetWindow(widget) as MainWindow;
             return owner?.Launchpad.LibraryPath
                 ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Secondary", "shortcuts.json");
         };
+        HomeUtilityWidget.ShortcutLibraryChanged += RefreshHomeShortcuts;
+        LaunchpadView.PinToHome = PinShortcutToHome;
+        LaunchpadView.HomePinnedIds = () => HomeShortcutsWidget()?.PinnedShortcutIds ?? [];
+        ShortcutDialogs.KnownGroups = () => Launchpad.GroupNames;
         foreach (var widget in utilityWidgets.Values) widget.Content.ReloadShortcuts();
         ContentScroll.AllowDrop = true;
         ContentScroll.Background = Brushes.Transparent;
@@ -142,6 +149,25 @@ public partial class MainWindow : Window
             return;
         }
         _ = Launchpad.LaunchById(id);
+    }
+    private HomeUtilityWidget? HomeShortcutsWidget() => utilityWidgets.Values
+        .Select(w => w.Content).FirstOrDefault(w => w.Settings.Kind == "Shortcuts");
+    private void RefreshHomeShortcuts()
+    {
+        foreach (var widget in utilityWidgets.Values) widget.Content.ReloadShortcuts();
+    }
+    private bool PinShortcutToHome(string id, bool remove)
+    {
+        var widget = HomeShortcutsWidget();
+        if (widget is null)
+        {
+            if (remove || !AddHomeWidget("Shortcuts")) return false;
+            widget = HomeShortcutsWidget();
+            if (widget is null) return false;
+        }
+        if (widget.PinnedShortcutIds.Contains(id) == remove) return false;
+        widget.PinShortcut(id, remove);
+        return widget.PinnedShortcutIds.Contains(id) != remove;
     }
     private void BuildNavigation()
     {

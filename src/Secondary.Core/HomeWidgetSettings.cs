@@ -23,11 +23,11 @@ public sealed record HomeWidgetSettings(string Id, string Kind, WidgetPlacement?
     // Methods rather than properties, so they are not written into the settings file.
     public bool ShowsClaude() => UsageProviders != "Codex";
     public bool ShowsCodex() => UsageProviders != "Claude";
-    public static readonly string[] Kinds =["Calendar", "Note", "Countdown", "Stopwatch", "Todo", "Counter", "TimeProgress", "Media", "Weather", "EventCountdown", "AiUsage", "Shortcuts", "Pomodoro", "BluetoothBattery"];
-    // The pinned-shortcuts box uses Windows drag/drop and the WPF launchpad, and the Bluetooth
-    // battery widget reads Windows GATT APIs; the Linux shell keeps offering only the kinds it
-    // can render and run.
-    public static readonly string[] LinuxKinds = Kinds.Where(kind => kind is not ("Shortcuts" or "BluetoothBattery" or "Pomodoro")).ToArray();
+    public static readonly string[] Kinds =["Calendar", "Note", "Countdown", "Stopwatch", "Todo", "Counter", "TimeProgress", "Media", "Weather", "EventCountdown", "AiUsage", "Shortcuts", "Pomodoro", "BluetoothBattery", "Network", "VolumeMixer"];
+    // The pinned-shortcuts box uses Windows drag/drop and the WPF launchpad, the Bluetooth
+    // battery widget reads Windows GATT APIs, and the network / volume mixer widgets use
+    // Windows-only APIs; the Linux shell keeps offering only the kinds it can render and run.
+    public static readonly string[] LinuxKinds = Kinds.Where(kind => kind is not ("Shortcuts" or "BluetoothBattery" or "Pomodoro" or "Network" or "VolumeMixer")).ToArray();
     public static bool Supported(string? kind) => Kinds.Contains(kind);
     public HomeWidgetSettings Normalize() => this with
     {

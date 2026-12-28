@@ -125,4 +125,22 @@
    </Track>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key="SliderFillButton" TargetType="RepeatButton">
+  <Setter Property="Focusable" Value="False"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="{DynamicResource AccentBrush}" Height="4" CornerRadius="2" VerticalAlignment="Center"/></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="WidgetSlider" TargetType="Slider">
+  <Setter Property="FocusVisualStyle" Value="{StaticResource VisibleFocus}"/>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+   <Grid Background="Transparent" VerticalAlignment="Center">
+    <Border Height="4" CornerRadius="2" Background="{DynamicResource InsetBrush}" VerticalAlignment="Center"/>
+    <Track x:Name="PART_Track">
+     <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SliderFillButton}"/></Track.DecreaseRepeatButton>
+     <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource ScrollPageButton}"/></Track.IncreaseRepeatButton>
+     <Track.Thumb><Thumb Width="14" Height="14" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="{DynamicResource AccentBrush}" Width="14" Height="14" Stroke="{DynamicResource SheetBrush}" StrokeThickness="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+    </Track>
+   </Grid>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
 </ResourceDictionary>

@@ -79,6 +79,17 @@ public sealed partial class HomeUtilityWidget
         }
         UpdateShortcutLayout(scale);
         UpdateUsageLayout(width, height, scale);
+        if (networkDown is not null)
+        {
+            networkDown.FontSize = networkUp!.FontSize = Math.Clamp(20 * scale, 14, 30);
+            networkGraph!.Height = Math.Clamp(46 * scale, 30, 90);
+        }
+        if (volumeList is not null)
+        {
+            var sliderHeight = Math.Clamp(26 * scale, 22, 36);
+            if (masterSlider is not null) masterSlider.Height = sliderHeight;
+            foreach (var row in volumeRows.Values) row.Slider.Height = sliderHeight;
+        }
         if (eventReading is not null)
         {
             eventReading.FontSize = Math.Clamp(Math.Min(width / Math.Max(3, eventReading.Text.Length) * 1.5, (height - 66) * .45), 24, 110);

@@ -42,6 +42,19 @@ internal static class ShortcutIcons
         }
     }
 
+    // Shell icon for an executable or file path (used by the volume mixer's app rows).
+    public static ImageSource? ForPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        lock (cache)
+        {
+            if (cache.TryGetValue(path, out var cached)) return cached;
+            var icon = Load(path);
+            cache[path] = icon;
+            return icon;
+        }
+    }
+
     public static bool IsWebsite(string? target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 

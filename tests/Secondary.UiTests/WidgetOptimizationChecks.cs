@@ -19,6 +19,7 @@ using System.Windows.Threading;
 using Secondary.App;
 using Secondary.App.Presentation;
 using Secondary.Core;
+using Secondary.Desktop;
 using Secondary.Shared;
 
 internal static class WidgetOptimizationChecks
@@ -85,6 +86,7 @@ internal static class WidgetOptimizationChecks
             widget.SetActive(false); check(!widget.IsRefreshing, kind + " inactive widget stops its UI timer");
         }
         CheckFocusAndBluetooth(window, check);
+        CheckNetworkAndVolume(window, check, outputDirectory);
         CheckPlacement(check);
         Task.Run(() => CheckWeatherAsync(check)).GetAwaiter().GetResult();
         CheckWeatherUi(window, check);
@@ -127,6 +129,56 @@ internal static class WidgetOptimizationChecks
         check(Descendants(bluetooth).OfType<Grid>().Any(g => AutomationProperties.GetName(g) == "蓝牙耳机 电量 82%"), "Bluetooth rows expose device name and percentage");
         bluetooth.ApplyBluetoothReadings([], null);
         check(bluetooth.BluetoothMetaText.Contains("未发现"), "Bluetooth widget explains when no connected device reports battery");
+    }
+    private static void CheckNetworkAndVolume(MainWindow window, Action<bool, string> check, string? outputDirectory)
+    {
+        using var network = new HomeUtilityWidget(new HomeWidgetSettings("net", "Network")) { Resources = window.Resources };
+        Layout(network, 320, 300);
+        network.ApplyNetworkSnapshot(new NetworkSnapshot("WLAN", "Wi-Fi", true, "HomeWiFi", 82, "192.168.1.5", "192.168.1.1", 1536 * 1024, 128 * 1024, 12, null));
+        Layout(network, 320, 300);
+        if (outputDirectory is not null) { Directory.CreateDirectory(outputDirectory); Save(network, Path.Combine(outputDirectory, "optimized-widget-Network-live.png")); }
+        check(network.NetworkAdapterText.Contains("WLAN") && TextContains(network, "Wi-Fi：HomeWiFi · 信号 82%"), "Network widget shows adapter and Wi-Fi SSID with signal");
+        check(TextContains(network, "1.5 MB/s") && TextContains(network, "128 KB/s"), "Network widget formats download and upload rates");
+        check(TextContains(network, "192.168.1.5") && TextContains(network, "12 ms"), "Network widget shows IPv4 and latency");
+        network.ApplyNetworkSnapshot(new NetworkSnapshot("未连接", "", false, null, null, null, null, 0, 0, null, "没有活动的网络连接。"));
+        check(TextContains(network, "没有活动的网络连接"), "Network widget reports when no adapter is active");
+
+        var volumeChanges = new List<(string Id, float Value)>();
+        var muteChanges = new List<(string Id, bool Mute)>();
+        float? masterChange = null; bool? masterMuteChange = null;
+        HomeUtilityWidget.SessionSource = () => [
+            new AudioSession("app-1", 4242, "测试播放器", 0.6f, false, false, null),
+            new AudioSession("app-2", 4243, "浏览器", 0.25f, true, false, null)];
+        HomeUtilityWidget.SessionVolumeTarget = (id, v) => volumeChanges.Add((id, v));
+        HomeUtilityWidget.SessionMuteTarget = (id, m) => muteChanges.Add((id, m));
+        HomeUtilityWidget.MasterSource = () => new MasterVolumeLevel(0.5f, false);
+        HomeUtilityWidget.MasterVolumeTarget = v => masterChange = v;
+        HomeUtilityWidget.MasterMuteTarget = m => masterMuteChange = m;
+        try
+        {
+            using var volume = new HomeUtilityWidget(new HomeWidgetSettings("vol", "VolumeMixer")) { Resources = window.Resources };
+            Layout(volume, 340, 320);
+            volume.RefreshVolumeSessions();
+            Layout(volume, 340, 320);
+            if (outputDirectory is not null) { Directory.CreateDirectory(outputDirectory); Save(volume, Path.Combine(outputDirectory, "optimized-widget-VolumeMixer-live.png")); }
+            check(volume.VolumeRowCount == 2 && TextContains(volume, "测试播放器") && TextContains(volume, "浏览器"), "Volume mixer lists each application session");
+            var sliders = Descendants(volume).OfType<Slider>().ToArray();
+            check(sliders.Length == 3, "Volume mixer has a master slider and one slider per application");
+            sliders[0].Value = 70;
+            check(masterChange is float mv && Math.Abs(mv - 0.7f) < 0.01f, "Master slider changes system volume");
+            var appSlider = sliders.First(s => Math.Abs(s.Value - 60) < 1);
+            appSlider.Value = 30;
+            check(volumeChanges.Count == 1 && volumeChanges[0].Id == "app-1" && Math.Abs(volumeChanges[0].Value - 0.3f) < 0.01f, "Application slider changes only that session's volume");
+            var muteButton = Descendants(volume).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "静音 测试播放器");
+            muteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(muteChanges.Count == 1 && muteChanges[0] is { Id: "app-1", Mute: true }, "Mute button toggles that application's session");
+            check(masterMuteChange is null, "Master mute is unchanged by per-application mute");
+        }
+        finally
+        {
+            HomeUtilityWidget.SessionSource = null; HomeUtilityWidget.SessionVolumeTarget = null; HomeUtilityWidget.SessionMuteTarget = null;
+            HomeUtilityWidget.MasterSource = null; HomeUtilityWidget.MasterVolumeTarget = null; HomeUtilityWidget.MasterMuteTarget = null;
+        }
     }
     private static void CheckPlacement(Action<bool, string> check)
     {

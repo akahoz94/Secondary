@@ -35,7 +35,7 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
     public HomeWidgetSettings Settings { get; private set; }
     public bool IsRefreshing => refresh.IsEnabled;
     public event Func<HomeWidgetSettings, bool>? SaveRequested;
-    public static string Title(string kind) => kind switch { "Calendar" => ("日历"), "Note" => ("便签"), "Countdown" => ("倒数计时"), "Stopwatch" => ("码表"), "Todo" => ("待办清单"), "Counter" => ("计数器"), "TimeProgress" => ("时间进度"), "Media" => ("媒体"), "Weather" => ("天气"), "EventCountdown" => ("倒数日"), "AiUsage" => ("AI 用量"), "Shortcuts" => ("快捷方式"), "Pomodoro" => ("番茄钟"), "BluetoothBattery" => ("蓝牙电量"), _ => kind };
+    public static string Title(string kind) => kind switch { "Calendar" => ("日历"), "Note" => ("便签"), "Countdown" => ("倒数计时"), "Stopwatch" => ("码表"), "Todo" => ("待办清单"), "Counter" => ("计数器"), "TimeProgress" => ("时间进度"), "Media" => ("媒体"), "Weather" => ("天气"), "EventCountdown" => ("倒数日"), "AiUsage" => ("AI 用量"), "Shortcuts" => ("快捷方式"), "Pomodoro" => ("番茄钟"), "BluetoothBattery" => ("蓝牙电量"), "Network" => ("网络"), "VolumeMixer" => ("音量混音"), _ => kind };
     public const string ManageShortcutsCommand = "__manage_shortcuts__";
     // Set by MainWindow so pinned shortcuts can reuse the launchpad's confirmation + execution flow.
     // The widget is passed along so multiple windows never cross-trigger each other.
@@ -70,6 +70,8 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
         else if (settings.Kind == "Shortcuts") RenderShortcuts();
         else if (settings.Kind == "Pomodoro") RenderPomodoro();
         else if (settings.Kind == "BluetoothBattery") RenderBluetooth();
+        else if (settings.Kind == "Network") RenderNetwork();
+        else if (settings.Kind == "VolumeMixer") RenderVolumeMixer();
         else if (settings.Kind == "Note")
         {
             note = new TextBox { Text = Settings.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 144, MaxLength = 4000, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -173,6 +175,8 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
         else if (Settings.Kind == "AiUsage") _ = RefreshUsageAsync();
         else if (Settings.Kind == "Pomodoro") UpdatePomodoro();
         else if (Settings.Kind == "BluetoothBattery") _ = RefreshBluetoothAsync();
+        else if (Settings.Kind == "Network") _ = RefreshNetworkAsync();
+        else if (Settings.Kind == "VolumeMixer") RefreshVolumeSessions();
         else UpdateTime();
     }
     public void SetActive(bool active)
@@ -183,7 +187,7 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
         if (!active) { PauseWeatherRequests(); PauseUsageRequests(); PauseBluetoothRequests(); }
         SetMediaSubscription(active && Settings.Kind == "Media");
         if (Settings.Kind == "AiUsage") SetUsageSubscription(active && MainUsage && !UsagePaused);
-        refresh.Interval = Settings.Kind switch { "Media" => TimeSpan.FromSeconds(5), "Weather" or "TimeProgress" or "Calendar" or "EventCountdown" or "AiUsage" or "BluetoothBattery" => TimeSpan.FromMinutes(1), _ => TimeSpan.FromSeconds(1) };
+        refresh.Interval = Settings.Kind switch { "Media" => TimeSpan.FromSeconds(5), "Weather" or "TimeProgress" or "Calendar" or "EventCountdown" or "AiUsage" or "BluetoothBattery" => TimeSpan.FromMinutes(1), "VolumeMixer" => TimeSpan.FromSeconds(2), _ => TimeSpan.FromSeconds(1) };
         if (active && Settings.Kind is not ("Note" or "Todo" or "Counter") && !UsagePaused) { OnTick(null, EventArgs.Empty); refresh.Start(); }
     }
     private void RenderCalendar()

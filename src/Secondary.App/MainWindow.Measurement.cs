@@ -9,9 +9,9 @@ public partial class MainWindow
     public string MeasurementSourceStatus => GameNotice.Text + " / " + TelemetryStatus.Text;
     internal string? MeasurementProblem(string scene)
     {
-        if (SettingsOpen || HomeCustomizeOpen) return "量测时有设置页或自订弹窗开启。";
+        if (SettingsOpen || HomeCustomizeOpen) return "测量时有设置页或自定义弹窗打开。";
         var game = scene is "GameLow" or "GameHigh" or "GameSensors" or "Hidden" or "Minimized";
-        if (CurrentPage != (game ? "game" : scene == "Shortcuts" ? "shortcuts" : "home")) return "量测页面与指定情境不一致。";
+        if (CurrentPage != (game ? "game" : scene == "Shortcuts" ? "shortcuts" : "home")) return "测量页面与指定情境不一致。";
         if (game)
         {
             var high = scene is "GameHigh" or "GameSensors";
@@ -24,7 +24,7 @@ public partial class MainWindow
         }
         if (scene == "HomeWidgets" && UtilityWidgetCount != 12) return "首页没有指定的十二个组件。";
         if (scene == "Shortcuts" && Launchpad.EntryCount != 200) return "快捷导航没有指定的二百笔入口。";
-        if (scene == "Image" && (!HomeBackground.HasImage || HomeBackground.IsImageLoading || HomeBackground.Status.Length != 0)) return "图片背景尚未载入或已回退。";
+        if (scene == "Image" && (!HomeBackground.HasImage || HomeBackground.IsImageLoading || HomeBackground.Status.Length != 0)) return "图片背景尚未加载或已回退。";
         if (scene == "Video" && (!HomeBackground.HasMedia || !HomeBackground.MediaReady || HomeBackground.Status.Length != 0)) return "视频背景尚未播放或已回退。";
         return null;
     }

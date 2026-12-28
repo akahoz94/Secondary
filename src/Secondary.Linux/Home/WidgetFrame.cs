@@ -197,7 +197,7 @@ public sealed class WidgetFrame : Grid
     }
     private void SetInteractionNames(string title)
     {
-        AutomationProperties.SetName(mover, "拖动" + title + "组件；方向键移动，Ctrl 加方向键缩放，Alt 暂停吸附，Esc 取消拖曳");
+        AutomationProperties.SetName(mover, "拖动" + title + "组件；方向键移动，Ctrl 加方向键缩放，Alt 暂停吸附，Esc 取消拖动");
         foreach (var handle in resizers) AutomationProperties.SetName(handle, "调整" + title + "组件" + handle.Tag + "；按住 Alt 暂停吸附");
     }
     private static Line CreateGuide()

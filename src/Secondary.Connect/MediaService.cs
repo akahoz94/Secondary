@@ -163,7 +163,7 @@ public sealed class MediaService(IMediaProvider? provider = null)
             {
                 (RemoteMedia? Media, string Status) state;
                 try { state = await provider.ReadAsync(token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested) { state = (null, "无法读取主机的媒体工作阶段"); }
+                catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested) { state = (null, "无法读取主机的媒体会话"); }
                 var message = RemoteMediaMessages.State(state.Media, state.Status);
                 var text = message.ToJsonString();
                 if (text != last) { await channel.SendAsync(message, token).ConfigureAwait(false); last = text; }

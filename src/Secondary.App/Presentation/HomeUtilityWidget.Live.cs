@@ -101,7 +101,7 @@ public sealed partial class HomeUtilityWidget
         hero.Children.Add(mediaArtwork);
         var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         mediaTitle = Label(("尚未播放媒体"), 19); mediaTitle.FontWeight = FontWeights.SemiBold;
-        mediaArtist = Label(("等待 Windows 媒体工作阶段"), 12);
+        mediaArtist = Label(("等待 Windows 媒体会话"), 12);
         mediaArtist.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         meta.Children.Add(mediaTitle); meta.Children.Add(mediaArtist);
         Grid.SetColumn(meta, 1); hero.Children.Add(meta);
@@ -216,7 +216,7 @@ public sealed partial class HomeUtilityWidget
             if (session is null)
             {
                 mediaTitle!.Text = ("尚未播放媒体");
-                mediaArtist!.Text = ("等待 Windows 媒体工作阶段");
+                mediaArtist!.Text = ("等待 Windows 媒体会话");
                 mediaState!.Text = "";
                 mediaTime!.Text = "—:—  /  —:—";
                 mediaFraction = 0; UpdateMediaProgress();
@@ -257,7 +257,7 @@ public sealed partial class HomeUtilityWidget
         {
             if (!disposed && widgetActive && !request.IsCancellationRequested)
             {
-                mediaState!.Text = ("无法读取系统媒体工作阶段");
+                mediaState!.Text = ("无法读取系统媒体会话");
                 mediaPrevious!.IsEnabled = mediaToggle!.IsEnabled = mediaNext!.IsEnabled = false;
             }
         }

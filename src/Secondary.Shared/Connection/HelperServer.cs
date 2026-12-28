@@ -156,7 +156,7 @@ public sealed class HelperServer(ConnectionIdentity identity, PairedStore device
             if (TypeOf(hello) != "hello") return;
             if (Number(hello, "protocol") != ProtocolVersion)
             {
-                await Refuse(channel, "version", $"版本不相容：连接助手使用协定 {ProtocolVersion}，设备使用 {Number(hello, "protocol")}。请把两边更新到同一版本。", token).ConfigureAwait(false);
+                await Refuse(channel, "version", $"版本不兼容：连接助手使用协议 {ProtocolVersion}，设备使用 {Number(hello, "protocol")}。请把两边更新到同一版本。", token).ConfigureAwait(false);
                 return;
             }
             var deviceName = Clean(Text(hello, "name"));

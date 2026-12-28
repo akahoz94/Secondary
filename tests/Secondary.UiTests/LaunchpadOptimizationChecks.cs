@@ -124,6 +124,26 @@ internal static class LaunchpadOptimizationChecks
             check(File.Exists(Path.Combine(directory, "target.before-import.json")), "Import keeps a backup of the replaced configuration");
             File.WriteAllText(exported, "not a settings file");
             check(!target.ImportFrom(exported) && target.ExecutionStatus.StartsWith("导入失败") && target.EntryCount == 3, "A broken file is refused without changes");
+
+            // Web quick open: the toolbar entry asks the website dialog and stores one open step.
+            var webPath = Path.Combine(directory, "web.json");
+            string? askedGroup = null; string? askedMain = null; (ShortcutEntry Entry, bool Main)? websiteResult = null;
+            using var web = new LaunchpadView(webPath) { Resources = window.Resources };
+            web.WebsiteDialog = (group, mainName, main, canChoose) => { askedGroup = group; askedMain = mainName; return websiteResult; };
+            Layout(web);
+            check(Descendants(web).OfType<Button>().Any(b => b.Content as string == "＋ 添加网址" && AutomationProperties.GetName(b) == "添加网址"),
+                "The launchpad toolbar offers a dedicated add-website entry");
+            Click(web, "＋ 添加网址");
+            check(web.EntryCount == 0 && askedGroup == "日常" && askedMain is null && web.ExecutionStatus.StartsWith("尚未执行"),
+                "Cancelling the website dialog adds nothing");
+            websiteResult = (WebsiteShortcut.Create("", "bilibili.com", "日常"), false);
+            Click(web, "＋ 添加网址"); Layout(web);
+            var savedWeb = new ShortcutLibrary(webPath).Load().Single();
+            check(web.EntryCount == 1 && savedWeb.Name == "bilibili.com" && savedWeb.Steps!.Single() is { Kind: "Open", Target: "https://bilibili.com/" } && Tile(web, "bilibili.com") is not null,
+                "Adding a website stores a normalised https shortcut and shows its tile");
+            check(web.ExecutionStatus.StartsWith("已添加网址「bilibili.com」"), "Adding a website reports the saved name without launching it");
+            Click(web, "＋ 添加网址");
+            check(web.EntryCount == 1 && web.ExecutionStatus.Contains("没有重复添加"), "Adding the same website twice is refused without touching the library");
         }
         finally { Directory.Delete(directory, true); }
     }

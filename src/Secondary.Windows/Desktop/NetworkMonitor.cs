@@ -36,7 +36,7 @@ public sealed class NetworkMonitor
                     n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
                 .ToArray();
         }
-        catch (NetworkInformationException) { return new NetworkSnapshot("网络", "", false, null, null, null, null, 0, 0, null, "无法读取网络界面清单。"); }
+        catch (NetworkInformationException) { return new NetworkSnapshot("网络", "", false, null, null, null, null, 0, 0, null, "无法读取网络接口列表。"); }
 
         if (wifiAt == 0 || Stopwatch.GetElapsedTime(wifiAt, now).TotalSeconds >= 5)
         {

@@ -138,7 +138,7 @@ public partial class App : Application
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             Secondary.Shared.AppDiagnostics.Write("connection-identity", error);
-            problem = "连接模式无法启用：无法建立本机连接身分（" + error.Message + "）。";
+            problem = "连接模式无法启用：无法创建本机连接身份（" + error.Message + "）。";
         }
         window.AttachConnection(connection, problem);
         connection?.Start();

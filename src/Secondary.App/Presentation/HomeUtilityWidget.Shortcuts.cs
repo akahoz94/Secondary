@@ -45,6 +45,10 @@ public sealed partial class HomeUtilityWidget
         var add = ActionButton("＋ 添加快捷方式", () => AddShortcut?.Invoke());
         add.FontSize = 12; add.MinHeight = 30; add.Height = 30; add.Padding = new Thickness(10, 0, 10, 0);
         actions.Children.Add(add);
+        var addWebsite = ActionButton("＋ 添加网址", () => AddWebsiteShortcut?.Invoke());
+        addWebsite.FontSize = 12; addWebsite.MinHeight = 30; addWebsite.Height = 30; addWebsite.Padding = new Thickness(10, 0, 10, 0);
+        addWebsite.ToolTip = "做一个网页快开：输入网址即可添加";
+        actions.Children.Add(addWebsite);
         var openLaunchpad = ActionButton("管理全部快捷方式", () => LaunchShortcutById?.Invoke(this, ManageShortcutsCommand));
         openLaunchpad.FontSize = 12; openLaunchpad.MinHeight = 30; openLaunchpad.Height = 30; openLaunchpad.Padding = new Thickness(10, 0, 10, 0);
         actions.Children.Add(openLaunchpad);
@@ -280,7 +284,7 @@ public sealed partial class HomeUtilityWidget
 
     private void ImportEntries(ShortcutEntry[] entries)
     {
-        if (entries.Length == 0) { if (shortcutHint is not null) shortcutHint.Text = "无法从拖入的内容建立快捷方式。"; return; }
+        if (entries.Length == 0) { if (shortcutHint is not null) shortcutHint.Text = "无法从拖入的内容创建快捷方式。"; return; }
         var library = OpenLibrary();
         var all = library.Load();
         if (library.ReadOnly) { if (shortcutHint is not null) shortcutHint.Text = library.Error ?? "快捷方式数据无法写入。"; return; }

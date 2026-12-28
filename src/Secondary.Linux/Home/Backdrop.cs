@@ -88,9 +88,9 @@ public sealed class Backdrop : Panel, IDisposable
     }
     private void StartVideo()
     {
-        if (!HomeSettings.IsLocalPath(options.MediaPath) || !File.Exists(options.MediaPath)) { Report("背景无法载入，已回退静态背景。背景文件不存在，请重新选择。"); return; }
+        if (!HomeSettings.IsLocalPath(options.MediaPath) || !File.Exists(options.MediaPath)) { Report("背景无法加载，已回退静态背景。背景文件不存在，请重新选择。"); return; }
         if (!motionAllowed) { Report("系统已减少动画，视频背景暂停，使用静态背景。"); return; }
-        if (!string.Equals(System.IO.Path.GetExtension(options.MediaPath), ".mp4", StringComparison.OrdinalIgnoreCase)) { Report("背景无法载入，已回退静态背景。视频请使用 MP4（H.264）。"); return; }
+        if (!string.Equals(System.IO.Path.GetExtension(options.MediaPath), ".mp4", StringComparison.OrdinalIgnoreCase)) { Report("背景无法加载，已回退静态背景。视频请使用 MP4（H.264）。"); return; }
         if (VideoFactory is null) { Report("此环境无法播放视频背景，已回退静态背景。"); return; }
         try
         {
@@ -140,8 +140,8 @@ public sealed class Backdrop : Panel, IDisposable
                 if (!IsCurrentImage(generation, cancellation)) return;
                 Release();
                 var detail = e is ImageLimitException ? e.Message : e is FileNotFoundException or DirectoryNotFoundException
-                    ? "背景文件不存在，请重新选择。" : "请确认图片格式与文件存取权限。";
-                Report("背景无法载入，已回退静态背景。" + detail);
+                    ? "背景文件不存在，请重新选择。" : "请确认图片格式与文件访问权限。";
+                Report("背景无法加载，已回退静态背景。" + detail);
             });
         }
     }
@@ -154,7 +154,7 @@ public sealed class Backdrop : Panel, IDisposable
         int width, height;
         // Read only the header first, so oversized images are rejected before decoding.
         using (var header = new SkiaSharp.SKManagedStream(file, disposeManagedStream: false))
-        using (var codec = SkiaSharp.SKCodec.Create(header) ?? throw new ImageLimitException("请确认图片格式与文件存取权限。"))
+        using (var codec = SkiaSharp.SKCodec.Create(header) ?? throw new ImageLimitException("请确认图片格式与文件访问权限。"))
         { width = codec.Info.Width; height = codec.Info.Height; }
         if (width <= 0 || height <= 0 || width > MaxSourceDimension || height > MaxSourceDimension || (long)width * height > MaxSourcePixels)
             throw new ImageLimitException("图片像素过大，请先缩小到 1 亿像素以下，单边不超过 32,768 像素。");

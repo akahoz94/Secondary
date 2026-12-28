@@ -114,7 +114,7 @@ public sealed class HomeWidget : Grid
     }
     private void SetInteractionNames(string title)
     {
-        AutomationProperties.SetName(mover, "拖动" + title + "组件；方向键移动，Ctrl 加方向键缩放，Alt 暂停吸附，Esc 取消拖曳");
+        AutomationProperties.SetName(mover, "拖动" + title + "组件；方向键移动，Ctrl 加方向键缩放，Alt 暂停吸附，Esc 取消拖动");
         foreach (var thumb in resizers.Keys)
             AutomationProperties.SetName(thumb, "调整" + title + "组件" + ((string)thumb.ToolTip).Replace("缩放；", "；"));
     }

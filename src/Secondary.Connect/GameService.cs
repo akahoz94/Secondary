@@ -26,7 +26,7 @@ public sealed class GameService(Func<RemoteGameRequest, IGameTelemetry>? factory
     public RemoteGameRequest? Current { get; private set; }
     public long SnapshotsSent { get; private set; }
     public string Status => Current is { } request
-        ? $"游戏监测：传送中 · {(request.High ? "高" : "低")}采样率{(request.Sensors ? " · 硬件感测" : "")}{(request.Target is { } target ? " · " + target.Name : "")}"
+        ? $"游戏监测：传送中 · {(request.High ? "高" : "低")}采样率{(request.Sensors ? " · 硬件传感" : "")}{(request.Target is { } target ? " · " + target.Name : "")}"
         : "游戏监测：未使用（设备不在游戏页时不采样）";
 
     // The session token ends with the device's connection, which also stops sampling.

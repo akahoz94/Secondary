@@ -42,12 +42,22 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(Item("退出 Secondary", (_, _) => { window.AllowClose = true; window.Close(); exit(); }));
         foreach (Forms.ToolStripItem item in menu.Items)
             if (item is not Forms.ToolStripSeparator) item.Padding = new Forms.Padding(12,8,20,8);
-        icon = new Forms.NotifyIcon { Text = "Secondary · 副屏", Icon = SystemIcons.Application, ContextMenuStrip = menu, Visible = true };
+        icon = new Forms.NotifyIcon { Text = "Secondary · 副屏", Icon = LoadAppIcon(), ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => window.ShowInterface();
         menu.Opening += (_, _) =>
         {
             signIn.Checked = this.startup!.Enabled;
         };
+    }
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var path = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(path) && Icon.ExtractAssociatedIcon(path) is { } extracted) return extracted;
+        }
+        catch (Exception) { }
+        return SystemIcons.Application;
     }
     private Forms.ToolStripMenuItem Item(string source, EventHandler handler)
     {

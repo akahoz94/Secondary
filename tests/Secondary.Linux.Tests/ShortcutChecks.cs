@@ -45,7 +45,7 @@ internal static class ShortcutChecks
         File.WriteAllText(desktop, "[Desktop Entry]\nType=Application\nName=Player\nName[zh_TW]=播放器\nExec=player %U\n");
         var script = Path.Combine(directory, "backup.sh"); File.WriteAllText(script, "exit 0\n");
         var added = launchpad.ImportFiles([folder, document, desktop, script, document, Path.Combine(directory, "missing.txt")]);
-        Check(added == 4 && launchpad.EntryCount == 4 && launchpad.ExecutionStatus.Contains("略过 2 个", StringComparison.Ordinal), "Dropped files import once each and report what was skipped");
+        Check(added == 4 && launchpad.EntryCount == 4 && launchpad.ExecutionStatus.Contains("跳过 2 个", StringComparison.Ordinal), "Dropped files import once each and report what was skipped");
         Check(launchpad.Entries.Any(e => e.Name == "播放器") && launchpad.Entries.Single(e => e.Name == "backup").Steps![0].Kind == "Script", "Launchers keep their own names; scripts become script steps");
         Check(launchpad.ImportFiles(Enumerable.Repeat(document, 21).ToArray()) == 0 && launchpad.ExecutionStatus.Contains("最多拖入 20", StringComparison.Ordinal), "More than 20 dropped items are refused together");
         Check(new ShortcutLibrary(path, ShortcutRules.Linux).Load().Length == 4, "Imported shortcuts are saved");
@@ -108,6 +108,18 @@ internal static class ShortcutChecks
         host.Edits.Enqueue(target with { Name = "笔记" });
         Wait(launchpad.Edit(target));
         Check(launchpad.Entries.Any(e => e.Name == "笔记"), "Edits are saved");
+        // Web quick open through the host dialog: cancel, add, duplicate.
+        host.AddWebsites.Enqueue(null);
+        Wait(launchpad.AddWebsite());
+        Check(launchpad.EntryCount == 4, "Cancelling the website dialog adds nothing");
+        host.AddWebsites.Enqueue((WebsiteShortcut.Create("", "bilibili.com", "日常"), false));
+        Wait(launchpad.AddWebsite()); Pump();
+        Check(launchpad.Entries.Any(e => e.Name == "bilibili.com" && e.Steps!.Single() is { Kind: "Open", Target: "https://bilibili.com/" })
+            && launchpad.ExecutionStatus.StartsWith("已添加网址「bilibili.com」", StringComparison.Ordinal),
+            "Adding a website stores a normalised https shortcut without running it");
+        host.AddWebsites.Enqueue((WebsiteShortcut.Create("", "https://bilibili.com/", "日常"), false));
+        Wait(launchpad.AddWebsite());
+        Check(launchpad.EntryCount == 5 && launchpad.ExecutionStatus.Contains("没有重复添加", StringComparison.Ordinal), "The same website is not added twice");
         window.Close(); Pump();
         launchpad.Dispose();
     }
@@ -128,7 +140,7 @@ internal static class ShortcutChecks
         if (output is not null) window.CaptureRenderedFrame()?.Save(Path.Combine(output, "linux-shortcut-editor.png"), PngBitmapEncoderOptions.Default);
         Check(window.ShortcutEditorOpen && editor.Steps.Count == 1, "The editor opens in the window's dialog layer");
         var addButtons = editor.GetVisualDescendantsOfType<Button>().Select(b => b.Content as string).Where(t => t?.StartsWith("＋", StringComparison.Ordinal) == true).ToArray();
-        Check(addButtons.SequenceEqual(["＋ 开启", "＋ 等待", "＋ 脚本"]), "Linux offers open, wait and script steps but no key step");
+        Check(addButtons.SequenceEqual(["＋ 打开", "＋ 等待", "＋ 脚本"]), "Linux offers open, wait and script steps but no key step");
         // A Unix path, so the path check passes on any host and the .sh rule is what refuses it.
         editor.Steps[0].Target!.Text = "/opt/tools/run.sh";
         Check(!window.SaveShortcutEditor() && window.ShortcutEditorOpen && editor.Error.IsVisible && (editor.Error.Text ?? "").Contains(".sh", StringComparison.Ordinal), "An .sh file must use the script step, with the Linux rule shown");
@@ -140,6 +152,23 @@ internal static class ShortcutChecks
         var cancelled = window.EditShortcutAsync(new ShortcutEntry("e2", "x", Steps: [new()]), ShortcutRules.Linux); Pump();
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump();
         Check(cancelled.IsCompleted && cancelled.Result is null && !window.ShortcutEditorOpen, "Esc closes the editor without saving");
+        // The website dialog shares the window's dialog layer and wording.
+        var website = window.AddWebsiteAsync("日常", "主机", false, false); Pump();
+        var websiteEditor = window.OpenWebsiteEditor!;
+        Check(window.ShortcutEditorOpen && websiteEditor is not null && window.FindControl<TextBlock>("ShortcutEditorTitle")!.Text == "添加网址",
+            "The website dialog opens in the window's dialog layer");
+        websiteEditor!.UrlInput.Text = "bilibili.com";
+        Check(window.SaveShortcutEditor() && !window.ShortcutEditorOpen && website.IsCompleted && website.Result is { } added && !added.Main
+            && added.Entry.Name == "bilibili.com" && added.Entry.Steps!.Single() is { Kind: "Open", Target: "https://bilibili.com/" },
+            "The website dialog derives the name, adds https and returns one open step");
+        var invalidWebsite = window.AddWebsiteAsync("日常", "主机", false, false); Pump();
+        window.OpenWebsiteEditor!.UrlInput.Text = "javascript:alert(1)";
+        Check(!window.SaveShortcutEditor() && window.ShortcutEditorOpen && (window.OpenWebsiteEditor!.Error.Text ?? "").Contains("只支持 http 或 https", StringComparison.Ordinal),
+            "A non-http address is refused with an explanation and the dialog stays open");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump();
+        Check(invalidWebsite.IsCompleted && invalidWebsite.Result is null && !window.ShortcutEditorOpen, "Esc closes the website dialog without adding");
+        Check(window.FindControl<TextBlock>("ShortcutEditorTitle")!.Text == "编辑快捷方式" && window.FindControl<Button>("SaveShortcutButton")!.Content as string == "保存",
+            "The shared dialog layer returns to the shortcut editor wording");
         window.AllowClose = true; window.Close(); Pump();
         model.Dispose();
     }
@@ -243,6 +272,9 @@ internal static class ShortcutChecks
         public List<string> Confirmations { get; } = new();
         public Task<bool> ConfirmAsync(string title, string message, string accept) { Confirmations.Add(message); return Task.FromResult(Answers.Count > 0 && Answers.Dequeue()); }
         public Task<ShortcutEntry?> EditShortcutAsync(ShortcutEntry entry, ShortcutRules rules) => Task.FromResult(Edits.Count > 0 ? Edits.Dequeue() : null);
+        public Queue<(ShortcutEntry Entry, bool Main)?> AddWebsites { get; } = new();
+        public Task<(ShortcutEntry Entry, bool Main)?> AddWebsiteAsync(string group, string mainName, bool main, bool canChoose) =>
+            Task.FromResult(AddWebsites.Count > 0 ? AddWebsites.Dequeue() : null);
         public Task<AppSelection?> PickAppsAsync(ISet<string> existing, IReadOnlyList<string> groups, string group) => Task.FromResult<AppSelection?>(null);
     }
     private sealed class FakeExecutor : IReviewingExecutor

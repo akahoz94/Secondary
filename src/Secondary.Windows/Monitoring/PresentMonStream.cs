@@ -65,7 +65,7 @@ public static class PresentMonStream
             token.ThrowIfCancellationRequested();
             var details = errors.ToString();
             Report(details.Contains("access denied", StringComparison.OrdinalIgnoreCase)
-                ? "ETW 存取被拒；FPS 不可用。未提权或变更帐号群组。"
+                ? "ETW 拒绝访问；FPS 不可用。未提权或更改账户组。"
                 : $"PresentMon 已停止（{process.ExitCode}）；" + (details.Length > 0 ? details : "未再接收帧数据，重新选择程序可重试。"));
         }
         finally

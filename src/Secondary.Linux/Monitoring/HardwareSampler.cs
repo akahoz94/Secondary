@@ -62,7 +62,7 @@ public sealed class HardwareSampler(string root = "/", Func<double>? clock = nul
         string? loadReason = null, loadNote = null;
         var nvml = vendor == "nvidia" && Driver(device) == "nvidia" ? Nvidia()?.Read(Slot(device)) : null;
         if (nvml is { } n) (load, temperature, clock, power, used, total) = (n.Load, n.Temperature, n.Clock, n.Power, n.MemoryUsed, n.MemoryTotal);
-        else if (vendor == "nvidia") loadReason = Driver(device) == "nvidia" ? "无法载入 NVML（libnvidia-ml.so.1）" : "nouveau 驱动未提供使用率";
+        else if (vendor == "nvidia") loadReason = Driver(device) == "nvidia" ? "无法加载 NVML（libnvidia-ml.so.1）" : "nouveau 驱动未提供使用率";
         if (vendor == "amd")
         {
             load = Number(Path.Combine(device, "gpu_busy_percent"));
@@ -73,7 +73,7 @@ public sealed class HardwareSampler(string root = "/", Func<double>? clock = nul
         if (load is null && Slot(device) is { } slot && usage.TryGetValue(slot, out var busiest))
         {
             load = busiest;
-            loadNote = "DRM 用户端最忙引擎";
+            loadNote = "DRM 客户端最忙引擎";
             loadReason = "等待第二次采样";
         }
         else if (vendor == "intel")
@@ -94,11 +94,11 @@ public sealed class HardwareSampler(string root = "/", Func<double>? clock = nul
         }
         add(id + "/load", name + " / GPU Core", load, "%", loadReason, loadNote);
         var integrated = vendor == "intel" && hwmon is null;
-        add(id + "/temperature", name + " / GPU Core", temperature, "°C", integrated ? "内建显示卡没有独立温度传感器" : null);
+        add(id + "/temperature", name + " / GPU Core", temperature, "°C", integrated ? "内置显卡没有独立温度传感器" : null);
         add(id + "/clock", name + " / GPU Core", clock, "MHz");
-        add(id + "/power", name + " / GPU Package", power, "W", integrated ? "内建显示卡功耗包含在 CPU 封装内" : null);
-        add(id + "/memory-used", name + " / GPU Memory Used", used, "MB", integrated ? "内建显示卡使用共用系统内存" : null);
-        add(id + "/memory-total", name + " / GPU Memory Total", total, "MB", integrated ? "内建显示卡使用共用系统内存" : null);
+        add(id + "/power", name + " / GPU Package", power, "W", integrated ? "内置显卡功耗包含在 CPU 封装内" : null);
+        add(id + "/memory-used", name + " / GPU Memory Used", used, "MB", integrated ? "内置显卡使用共享系统内存" : null);
+        add(id + "/memory-total", name + " / GPU Memory Total", total, "MB", integrated ? "内置显卡使用共享系统内存" : null);
     }
 
     private double? CpuTemperature()
@@ -125,7 +125,7 @@ public sealed class HardwareSampler(string root = "/", Func<double>? clock = nul
     {
         var zone = Sys("class", "powercap", "intel-rapl:0");
         var file = Path.Combine(zone, "energy_uj");
-        if (!File.Exists(file)) return (null, "找不到 RAPL 功耗界面");
+        if (!File.Exists(file)) return (null, "找不到 RAPL 功耗接口");
         try
         {
             var energy = double.Parse(File.ReadAllText(file).Trim(), CultureInfo.InvariantCulture) / 1e6;

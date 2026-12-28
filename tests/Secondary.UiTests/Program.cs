@@ -280,6 +280,32 @@ internal static class Program
                 },DispatcherPriority.ApplicationIdle);
                 edited = ShortcutDialogs.Edit(window,new ShortcutEntry("fixture","Fixture",Steps:[new("Open","https://example.com")]));
                 Check(edited?.Name == "Edited fixture", "Native shortcut editor saves draft without launching target");
+                ShortcutEntry? website = null;
+                Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+                {
+                    var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "添加网址");
+                    var fields = Descendants(dialog).OfType<TextBox>().ToArray();
+                    Check(fields.Length == 4 && fields.All(f => EditorMenu.GetEnabled(f)), "Website dialog inherits custom input and context menus");
+                    fields[0].Text = ""; fields[1].Text = "www.example.com/watch?v=1";
+                    Descendants(dialog).OfType<Button>().Single(b => b.Content as string == "添加").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }, DispatcherPriority.ApplicationIdle);
+                website = ShortcutDialogs.AddWebsite(window, "日常")?.Entry;
+                Check(website?.Name == "example.com" && website.Group == "日常" && website.Steps!.Single() is { Kind: "Open", Target: "https://www.example.com/watch?v=1" },
+                    "Website dialog fills the name from the host, adds https and stores one open step");
+                ShortcutEntry? rejectedWebsite = null;
+                Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+                {
+                    var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "添加网址");
+                    var fields = Descendants(dialog).OfType<TextBox>().ToArray();
+                    fields[1].Text = "javascript:alert(1)";
+                    Descendants(dialog).OfType<Button>().Single(b => b.Content as string == "添加").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(Application.Current.Windows.OfType<Window>().Any(w => w.Title == "添加网址")
+                        && Descendants(dialog).OfType<TextBlock>().Any(t => t.Text.Contains("只支持 http 或 https")),
+                        "Website dialog stays open and explains why a non-http address is refused");
+                    Descendants(dialog).OfType<Button>().Single(b => b.Content as string == "取消").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }, DispatcherPriority.ApplicationIdle);
+                rejectedWebsite = ShortcutDialogs.AddWebsite(window, "日常")?.Entry;
+                Check(rejectedWebsite is null, "Cancelling the website dialog returns nothing");
                 window.Navigate("home"); Flush();
                 var clockWidget = window.ClockWidget;
                 var clockMover = clockWidget.Children.OfType<Thumb>().Single(t => t.Tag is ResizeEdges.None);
@@ -794,6 +820,7 @@ internal static class Program
         Check(shortcutsWidget.PinnedShortcutIds.Length == 1 && new ShortcutLibrary(shortcutPath).Load().Length == 2, "Removing from the widget keeps the shared shortcut");
         Descendants(shortcutsWidget).OfType<Button>().Single(b => b.Content as string == "管理全部快捷方式").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(window.CurrentPage == "shortcuts" && window.Launchpad.EntryCount == 2, "Widget opens the full launchpad and reloads entries");
+        Check(Descendants(shortcutsWidget).OfType<Button>().Any(b => b.Content as string == "＋ 添加网址"), "Home shortcuts widget offers a website quick-open button");
         window.Navigate("home");
         foreach (var id in model.Settings.Home!.Widgets!.Select(w => w.Id).ToArray()) window.RemoveHomeWidget(id);
         model.SaveHome(new());

@@ -102,12 +102,12 @@ public sealed class LinuxShortcutExecutor : IReviewingExecutor
             fallback.ArgumentList.Add(target);
             process = Start(fallback);
         }
-        using var opener = process ?? throw new IOException("无法交给桌面开启。");
+        using var opener = process ?? throw new IOException("无法交给桌面打开。");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
         try { await opener.WaitForExitAsync(deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException("桌面没有响应开启要求。"); }
-        if (opener.ExitCode != 0) throw new InvalidOperationException(verb == "launch" ? "无法启动应用程序启动器；请确认它是有效的 .desktop 档。" : "桌面无法开启此目标；请确认有可用的默认程序。");
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException("桌面没有响应打开请求。"); }
+        if (opener.ExitCode != 0) throw new InvalidOperationException(verb == "launch" ? "无法启动应用程序启动器；请确认它是有效的 .desktop 文件。" : "桌面无法打开此目标；请确认有可用的默认程序。");
     }
 
     private async Task RunScript(ShortcutStep step, CancellationToken cancellation)

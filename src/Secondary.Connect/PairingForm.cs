@@ -28,7 +28,7 @@ public sealed class PairingForm : Form
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(24);
         var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(440, 0), Text = "在另一台设备开启 Secondary 的「设置 → 连接模式」，选择这台主机后输入下方配对码。" });
+        layout.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(440, 0), Text = "在另一台设备打开 Secondary 的「设置 → 连接模式」，选择这台主机后输入下方配对码。" });
         layout.Controls.Add(code);
         layout.Controls.Add(remaining);
         layout.Controls.Add(status);

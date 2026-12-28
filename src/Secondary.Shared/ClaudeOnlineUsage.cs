@@ -63,7 +63,7 @@ internal sealed class ClaudeOnlineUsage
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return new(null, (int)response.StatusCode is 401 or 403 ? "服务器拒绝 CLI 登录凭证，请重新登录 Claude Code CLI" : $"服务器响应 HTTP {(int)response.StatusCode}");
+                return new(null, (int)response.StatusCode is 401 or 403 ? "服务器拒绝 CLI 登录凭据，请重新登录 Claude Code CLI" : $"服务器响应 HTTP {(int)response.StatusCode}");
             if (response.Content.Headers.ContentLength > MaximumResponseBytes) return new(null, "服务器响应过大");
             await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var buffer = new MemoryStream();
@@ -83,22 +83,22 @@ internal sealed class ClaudeOnlineUsage
 
     private (string? Token, string? Problem) ReadCredentials(DateTimeOffset now)
     {
-        const string missing = "找不到 Claude Code CLI 登录凭证（桌面版登录不适用）";
+        const string missing = "找不到 Claude Code CLI 登录凭据（桌面版登录不适用）";
         try
         {
             var info = new FileInfo(credentialsPath);
             if (!info.Exists) return (null, missing);
-            if (info.Length is 0 or > MaximumCredentialBytes) return (null, "CLI 登录凭证文件无法读取");
+            if (info.Length is 0 or > MaximumCredentialBytes) return (null, "CLI 登录凭据文件无法读取");
             using var document = JsonDocument.Parse(File.ReadAllBytes(info.FullName), new JsonDocumentOptions { MaxDepth = 16 });
             if (!document.RootElement.TryGetProperty("claudeAiOauth", out var oauth) || oauth.ValueKind != JsonValueKind.Object ||
                 !oauth.TryGetProperty("accessToken", out var access) || access.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(access.GetString()))
                 return (null, missing);
             if (oauth.TryGetProperty("expiresAt", out var expires) && expires.ValueKind == JsonValueKind.Number && expires.TryGetInt64(out var milliseconds) &&
                 milliseconds > 0 && DateTimeOffset.FromUnixTimeMilliseconds(Math.Min(milliseconds, 253402300799000)) <= now)
-                return (null, "CLI 登录凭证已过期；使用一次 Claude Code CLI 后会自动更新");
+                return (null, "CLI 登录凭据已过期；使用一次 Claude Code CLI 后会自动更新");
             return (access.GetString(), null);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return (null, "CLI 登录凭证文件无法读取"); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { return (null, "CLI 登录凭据文件无法读取"); }
     }
 
     // Expected shape: {"five_hour":{"utilization":12.0,"resets_at":"2026-10-20T15:00:00+00:00"},"seven_day":{...}}.

@@ -62,7 +62,7 @@ public partial class MainWindow
         gameTimer?.Stop();
         gameSession = null;
         ClearGameReadings();
-        if (!active) { connectionNote = null; GameSourceState.Text = "PAUSED"; GameNotice.Text = "监测已暂停；返回可见游戏页后重新建立采样基准。"; return; }
+        if (!active) { connectionNote = null; GameSourceState.Text = "PAUSED"; GameNotice.Text = "监测已暂停；返回可见游戏页后重新创建采样基准。"; return; }
         // Losing the main computer falls back to this device's own data and says why.
         connectionNote = remote ? null : lastGameRemote ? "已与主机断开连接（" + connection?.Status + "），改用这台设备的数据。" : connectionNote;
         lastGameRemote = remote;
@@ -74,7 +74,7 @@ public partial class MainWindow
             : new GameTelemetrySession(SamplingPicker.SelectedIndex == 1, GameSensorsToggle.IsChecked == true, gameTarget);
         gameSession = session;
         GameSourceState.Text = remote ? "REMOTE · WARMUP" : "LIVE / WARMUP";
-        GameNotice.Text = remote ? $"正在等待主机「{connection!.ConnectedName}」的数据。" : (connectionNote is { } note ? note + "\n" : "") + "正在建立采样基准；CPU、内存与网络为整机数据。";
+        GameNotice.Text = remote ? $"正在等待主机「{connection!.ConnectedName}」的数据。" : (connectionNote is { } note ? note + "\n" : "") + "正在创建采样基准；CPU、内存与网络为整机数据。";
         gameCompletion = Task.Run(async () =>
         {
             try
@@ -105,12 +105,12 @@ public partial class MainWindow
         CpuDetails.Text = "整机 CPU · 等待基准";
         GpuDetails.Text = "所有 GPU 最忙引擎 · 等待基准";
         MemoryDetails.Text = VramDetails.Text = "— / —";
-        VramCaption.Text = "需手动启用硬件感测";
+        VramCaption.Text = "需手动启用硬件传感";
         DownloadValue.Text = "━  ↓ —"; UploadValue.Text = "┄  ↑ —";
         cpuHistory = new(); gpuHistory = new(); frameHistory = new(); downloadHistory = new(); uploadHistory = new();
         CpuTrace.Update([]); GpuTrace.Update([]); FrameTrace.Update([]); DownloadTrace.Update([]); UploadTrace.Update([]);
         LowCaption.Text = "最近 60 秒 · 至少 100 帧";
-        FrameScale.Text = "帧间隔 · ms"; NetworkScale.Text = "整机网络 · 共用刻度";
+        FrameScale.Text = "帧间隔 · ms"; NetworkScale.Text = "整机网络 · 共享刻度";
         displayedSwapChain = null;
         TelemetryStatus.Text = "无有效样本";
     }
@@ -166,7 +166,7 @@ public partial class MainWindow
         VramCaption.Text = vram.HasValue ? "以上 GPU 的专用显存" : gpuRoot is null ? snapshot.SensorStatus : "此 GPU 未提供可识别的专用显存数据";
         var cpu = readings.Where(r => r.Identity.StartsWith("/intelcpu/", StringComparison.Ordinal) || r.Identity.StartsWith("/amdcpu/", StringComparison.Ordinal)).ToArray();
         double? CpuMax(string unit) => cpu.Where(r => r.Unit == unit).Select(r => r.Value).Max();
-        CpuDetails.Text = cpu.Length > 0 ? "整机 CPU · 感测最高值\n" + Number(CpuMax("°C")) + " °C · " + Number(CpuMax("MHz"), "0") + " MHz\n" + Number(CpuMax("W")) + " W" :
+        CpuDetails.Text = cpu.Length > 0 ? "整机 CPU · 传感最高值\n" + Number(CpuMax("°C")) + " °C · " + Number(CpuMax("MHz"), "0") + " MHz\n" + Number(CpuMax("W")) + " W" :
             "整机 CPU\n" + (readings.FirstOrDefault(r => r.Identity == "cpu/pawnio")?.Reason ?? snapshot.SensorStatus);
         if (snapshot.Frames.SwapChain is { } activeChain && activeChain != displayedSwapChain)
         { displayedSwapChain = activeChain; frameHistory = new(); }
@@ -237,7 +237,7 @@ public partial class MainWindow
             menu.IsOpen = true;
             search.Focus();
         }
-        catch (Exception error) { GameNotice.Text = (connection?.State == LinkState.Connected ? "无法取得主机的程序：" : "无法列举程序：") + error.Message; }
+        catch (Exception error) { GameNotice.Text = (connection?.State == LinkState.Connected ? "无法获取主机的程序：" : "无法列举程序：") + error.Message; }
         finally { GameProcessPicker.IsEnabled = true; }
     }
     internal void DisposeGameTelemetry()

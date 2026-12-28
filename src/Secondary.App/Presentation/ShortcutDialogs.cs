@@ -27,11 +27,11 @@ public static class ShortcutDialogs
         var grid = new Grid { Margin = new Thickness(24) }; grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); grid.RowDefinitions.Add(new RowDefinition()); grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var header = new StackPanel { Margin = new Thickness(0,0,0,20) };
         header.Children.Add(new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeights.SemiBold });
-        var subtitle = new TextBlock { Text = validation is null ? "检查操作内容后再继续" : "自订入口与执行步骤 · 保存不会启动任何操作", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) }; subtitle.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); header.Children.Add(subtitle); grid.Children.Add(header);
+        var subtitle = new TextBlock { Text = validation is null ? "检查操作内容后再继续" : "自定义入口与执行步骤 · 保存不会启动任何操作", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) }; subtitle.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); header.Children.Add(subtitle); grid.Children.Add(header);
         var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0,0,0,16) }; Grid.SetRow(scroll,1); grid.Children.Add(scroll);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = Button("取消",() => dialog.DialogResult = false); cancel.IsCancel = true; actions.Children.Add(cancel);
-        var ok = Button(accept,() => { if (validate()) dialog.DialogResult = true; }); ok.SetResourceReference(Control.BackgroundProperty,"SelectedBrush"); actions.Children.Add(ok);
+        var ok = Button(accept,() => { if (validate()) dialog.DialogResult = true; }); ok.IsDefault = true; ok.SetResourceReference(Control.BackgroundProperty,"SelectedBrush"); actions.Children.Add(ok);
         var footer = new StackPanel(); if (validation is not null) footer.Children.Add(validation); footer.Children.Add(actions); Grid.SetRow(footer,2); grid.Children.Add(footer);
         dialog.Content = grid; return dialog.ShowDialog() == true;
     }
@@ -59,7 +59,7 @@ public static class ShortcutDialogs
         var icon = Field(iconPanel,"图标／符号",entry.Icon,8); metadata.Children.Add(groupPanel); metadata.Children.Add(iconPanel); basic.Children.Add(metadata);
         panel.Children.Add(Surface(basic));
         var stepHeading = new TextBlock { Text = "执行步骤", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,22,0,6) }; panel.Children.Add(stepHeading);
-        var help = new TextBlock { Text = "由上往下依序执行；简单快捷方式只需一个「开启」步骤。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,14) }; help.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); panel.Children.Add(help);
+        var help = new TextBlock { Text = "由上往下依次执行；简单快捷方式只需一个「打开」步骤。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,14) }; help.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); panel.Children.Add(help);
         var stepsPanel = new StackPanel(); var steps = new List<StepEditor>();
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0,0,0,12) }; error.SetResourceReference(TextBlock.ForegroundProperty,"AccentBrush");
         void Render()
@@ -82,7 +82,7 @@ public static class ShortcutDialogs
         }
         foreach (var step in entry.Steps ?? [new ShortcutStep()]) steps.Add(new StepEditor(step,owner));
         var add = new WrapPanel();
-        foreach (var (kind,title) in new[] { ("Open","＋ 开启"),("Wait","＋ 等待"),("Keys","＋ 按键"),("Script","＋ 脚本") })
+        foreach (var (kind,title) in new[] { ("Open","＋ 打开"),("Wait","＋ 等待"),("Keys","＋ 按键"),("Script","＋ 脚本") })
             add.Children.Add(Button(title,() => { if (steps.Count == 20) { error.Text = "最多 20 个步骤。"; error.Visibility = Visibility.Visible; return; } steps.Add(new StepEditor(new ShortcutStep(kind),owner)); Render(); }));
         panel.Children.Add(stepsPanel); panel.Children.Add(add); Render();
         (ShortcutEntry, bool)? result = null;
@@ -92,6 +92,46 @@ public static class ShortcutDialogs
             var problem = ShortcutPolicy.Validate(candidate); if (problem is not null) { error.Text = problem; error.Visibility = Visibility.Visible; return false; }
             result = (candidate, main); return true;
         },error);
+        return result;
+    }
+    // Web quick open: a short dialog that only needs an address. The name falls back to the host
+    // and a missing https:// is added, so typing "bilibili.com" is enough.
+    public static (ShortcutEntry Entry, bool Main)? AddWebsite(Window owner, string defaultGroup, string? mainName = null, bool main = false, bool canChoose = false)
+    {
+        var panel = new StackPanel();
+        if (mainName is not null) panel.Children.Add(Placement(mainName, main, canChoose, value => main = value));
+        var basic = new StackPanel();
+        basic.Children.Add(new TextBlock { Text = "网页快开", FontSize = 16, FontWeight = FontWeights.SemiBold });
+        var hint = new TextBlock { Text = "只接受 http／https 网址；没写 https:// 会自动补上。保存不会打开网页。", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); basic.Children.Add(hint);
+        var name = Field(basic, "名称 · 可留空，默认使用网站域名", "", 80);
+        var url = Field(basic, "网址 · 例如 bilibili.com 或 https://example.com", "", 2048);
+        var metadata = new WrapPanel();
+        var groupPanel = new StackPanel { Width = 200, Margin = new Thickness(0, 0, 16, 0) };
+        var iconPanel = new StackPanel { Width = 160 };
+        var group = Field(groupPanel, "分组", defaultGroup, 40);
+        var known = KnownGroups?.Invoke() ?? [];
+        if (known.Length > 0)
+        {
+            var picks = new ComboBox { Margin = new Thickness(0, 6, 0, 0), MinHeight = 34, ToolTip = "选择已有分组" };
+            foreach (var groupName in known) picks.Items.Add(groupName);
+            picks.SelectionChanged += (_, _) => { if (picks.SelectedItem is string chosen) group.Text = chosen; };
+            groupPanel.Children.Add(picks);
+        }
+        var icon = Field(iconPanel, "图标／符号 · 可留空", "", 8);
+        metadata.Children.Add(groupPanel); metadata.Children.Add(iconPanel); basic.Children.Add(metadata);
+        panel.Children.Add(Surface(basic));
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        (ShortcutEntry, bool)? result = null;
+        Show(owner, "添加网址", panel, "添加", () =>
+        {
+            if (!WebsiteShortcut.TryNormalize(url.Text, out var normalized, out var problem)) { error.Text = problem; error.Visibility = Visibility.Visible; return false; }
+            ShortcutEntry candidate;
+            try { candidate = WebsiteShortcut.Create(name.Text, normalized, string.IsNullOrWhiteSpace(group.Text) ? defaultGroup : group.Text, icon.Text); }
+            catch (ArgumentException e) { error.Text = e.Message; error.Visibility = Visibility.Visible; return false; }
+            result = (candidate, main); return true;
+        }, error);
         return result;
     }
     private static StackPanel Placement(string mainName, bool main, bool canChoose, Action<bool> changed)
@@ -173,7 +213,7 @@ public static class ShortcutDialogs
     private sealed class StepEditor : StackPanel
     {
         private readonly string kind;
-        public string Caption => kind switch { "Open" => "开启目标", "Wait" => "等待", "Keys" => "窗口快捷键", _ => "外部脚本" };
+        public string Caption => kind switch { "Open" => "打开目标", "Wait" => "等待", "Keys" => "窗口快捷键", _ => "外部脚本" };
         private readonly TextBox? target, args, working, seconds, process, title;
         public StepEditor(ShortcutStep step, Window owner)
         {
@@ -205,7 +245,7 @@ public static class ShortcutDialogs
             }
             Children.Add(browseRow);
             var advanced = new StackPanel { Visibility = step.Arguments.Length > 0 || step.WorkingDirectory.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
-            var expand = Button("进阶选项  ⌄",() => advanced.Visibility = advanced.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible); expand.HorizontalAlignment = HorizontalAlignment.Left; expand.Margin = new Thickness(0,12,0,0); Children.Add(expand); Children.Add(advanced);
+            var expand = Button("高级选项  ⌄",() => advanced.Visibility = advanced.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible); expand.HorizontalAlignment = HorizontalAlignment.Left; expand.Margin = new Thickness(0,12,0,0); Children.Add(expand); Children.Add(advanced);
             if (kind == "Open") args = Field(advanced,"启动参数 · 仅程序适用",step.Arguments);
             working = Field(advanced,"工作目录 · 可留空",step.WorkingDirectory);
             if (kind == "Script") Children.Add(new TextBlock { Text = "一般权限执行；不绕过 PowerShell 原则。不接受额外参数。取消只停止此脚本程序，不保证能撤销脚本已做的修改。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,8,0,0) });

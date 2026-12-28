@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         HomeUtilityWidget.EditShortcutById = (widget, id) =>
             ((Window.GetWindow(widget) as MainWindow) ?? this).Launchpad.EditById(id);
         HomeUtilityWidget.AddShortcut = () => Launchpad.Add();
+        HomeUtilityWidget.AddWebsiteShortcut = () => Launchpad.AddWebsite();
         HomeUtilityWidget.ShortcutsFilePath = widget =>
         {
             var owner = Window.GetWindow(widget) as MainWindow;
@@ -483,12 +484,12 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e) { if (e.Key != Key.Escape) return; if (CancelWidgetInteraction()) { } else if (HomeCustomizeOpen) CloseHomeCustomize(); else if (SettingsOpen) CloseSettings(); else if (TransitionRunning) CancelTransition(); else ReturnToWindow(); e.Handled = true; }
     protected override void OnClosing(CancelEventArgs e)
     {
-        // 点 X 只取消关闭：界面留在界面上、托盘常驻；dock/工作列不显示图标（ShowInTaskbar=False）。
+        // 点 X 只取消关闭：界面留在界面上、托盘常驻；dock/任务栏不显示图标（ShowInTaskbar=False）。
         // 真正退出由托盘「退出 Secondary」设置 AllowClose 后触发。
         if (!AllowClose) e.Cancel = true;
         base.OnClosing(e);
     }
-    protected override void OnClosed(EventArgs e) { DisposeGameTelemetry(); StopSensorCapture(); Launchpad.Dispose(); CancelTransition(); DisposeHome(); SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged; theme.Dispose(); model.TopologyChanged -= OnTopologyChanged; model.Dispose(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { DisposeGameTelemetry(); StopSensorCapture(); Launchpad.Dispose(); CancelTransition(); DisposeHome(); HomeUtilityWidget.ShortcutLibraryChanged -= RefreshHomeShortcuts; SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged; theme.Dispose(); model.TopologyChanged -= OnTopologyChanged; model.Dispose(); base.OnClosed(e); }
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);

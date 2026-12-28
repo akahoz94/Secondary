@@ -60,7 +60,7 @@ public sealed partial class LaunchpadView
             if (remoteList.Error is { } error) status.Text = "主机快捷方式：" + error;
         }
         catch (Exception error) when (error is TimeoutException or IOException or InvalidOperationException)
-        { remoteList = null; status.Text = "无法取得主机的快捷方式：" + error.Message; }
+        { remoteList = null; status.Text = "无法获取主机的快捷方式：" + error.Message; }
         if (!disposed) Refresh();
     }
 
@@ -141,13 +141,13 @@ public sealed partial class LaunchpadView
             return problem is null;
         }
         catch (Exception error) when (error is TimeoutException or IOException or InvalidOperationException)
-        { status.Text = "无法连络主机：" + error.Message; return false; }
+        { status.Text = "无法联系主机：" + error.Message; return false; }
     }
 
     // The device only asks; the main computer reviews, asks its own user when needed, and runs the steps.
     public async Task LaunchRemote(ShortcutEntry entry)
     {
-        if (disposed || execution is not null || !CanRun()) { status.Text = "目前不能执行；请先取消正在进行的巨集。"; return; }
+        if (disposed || execution is not null || !CanRun()) { status.Text = "目前不能执行；请先取消正在进行的宏。"; return; }
         if (remote is not { State: LinkState.Connected } link) { status.Text = "主机未连接，这次未执行。"; return; }
         using var cancellation = new CancellationTokenSource();
         execution = cancellation; cancel.IsEnabled = true;

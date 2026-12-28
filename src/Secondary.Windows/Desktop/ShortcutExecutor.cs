@@ -55,7 +55,7 @@ public sealed class ShortcutExecutor : IShortcutExecutor
         if (ps) { foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-File", step.Target }) start.ArgumentList.Add(arg); }
         else
         {
-            if (step.Target.IndexOfAny("%!&|<>^()".ToCharArray()) >= 0) throw new InvalidOperationException("批次脚本路径不可含 shell 特殊字元，请移至简单路径。");
+            if (step.Target.IndexOfAny("%!&|<>^()".ToCharArray()) >= 0) throw new InvalidOperationException("批处理脚本路径不可含 shell 特殊字符，请移至简单路径。");
             start.Arguments = "/d /s /c \"\"" + step.Target + "\"\"";
         }
         using var process = Process.Start(start) ?? throw new IOException("无法启动脚本。");
@@ -101,7 +101,7 @@ public sealed class ShortcutExecutor : IShortcutExecutor
         {
             var releases = keys.AsEnumerable().Reverse().Select(k => new KeyInput { Type = 1, Key = k, Flags = 2 }).ToArray();
             SendInput((uint)releases.Length,releases,40);
-            throw new InvalidOperationException("Windows 未接受完整按键序列，巨集停止；不尝试提权。");
+            throw new InvalidOperationException("Windows 未接受完整按键序列，宏停止；不尝试提权。");
         }
     }
     [StructLayout(LayoutKind.Explicit,Size=40)] private struct KeyInput

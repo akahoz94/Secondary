@@ -93,7 +93,7 @@ public partial class MainWindow
         gameTimer?.Stop();
         gameSession = null;
         ClearGameReadings();
-        if (!active) { connectionNote = null; GameSourceState.Text = "PAUSED"; GameNotice.Text = "监测已暂停；返回可见游戏页后重新建立采样基准。"; return; }
+        if (!active) { connectionNote = null; GameSourceState.Text = "PAUSED"; GameNotice.Text = "监测已暂停；返回可见游戏页后重新创建采样基准。"; return; }
         connectionNote = remote ? null : lastGameRemote ? "已与主机断开连接（" + connection?.Status + "），改用这台设备的数据。" : connectionNote;
         lastGameRemote = remote;
         if (!remote) PrepareMangoHud();
@@ -105,7 +105,7 @@ public partial class MainWindow
             : new GameTelemetrySession(SamplingPicker.SelectedIndex == 1, new SystemSampler(TelemetryRoot), new HardwareSampler(TelemetryRoot), new MangoHudLog(MangoHudFolder));
         gameSession = session;
         GameSourceState.Text = remote ? "REMOTE · WARMUP" : "LIVE / WARMUP";
-        GameNotice.Text = remote ? $"正在等待主机「{connection!.ConnectedName}」的数据。" : (connectionNote is { } note ? note + "\n" : "") + "正在建立采样基准；CPU、内存与网络为整机数据。";
+        GameNotice.Text = remote ? $"正在等待主机「{connection!.ConnectedName}」的数据。" : (connectionNote is { } note ? note + "\n" : "") + "正在创建采样基准；CPU、内存与网络为整机数据。";
         // A new generation starts only after the previous one has stopped reading.
         gameCompletion = Task.Run(async () =>
         {
@@ -134,11 +134,11 @@ public partial class MainWindow
         MangoHudOption.Text = MangoHudLog.LaunchOption(MangoHudFolder);
         string? problem = null;
         try { Directory.CreateDirectory(MangoHudFolder); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem = "无法建立记录文件夹：" + error.Message; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem = "无法创建日志文件夹：" + error.Message; }
         var installed = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
             .Any(folder => File.Exists(Path.Combine(folder, "mangohud")));
-        MangoHudStatus.Text = problem ?? (installed ? "已安装 MangoHud · 记录文件夹：" + MangoHudFolder
-            : "找不到 mangohud 指令；请先安装（Ubuntu：sudo apt install mangohud）。记录文件夹：" + MangoHudFolder);
+        MangoHudStatus.Text = problem ?? (installed ? "已安装 MangoHud · 日志文件夹：" + MangoHudFolder
+            : "找不到 mangohud 指令；请先安装（Ubuntu：sudo apt install mangohud）。日志文件夹：" + MangoHudFolder);
     }
     private void OnRemoteSensorsChanged(object? sender, RoutedEventArgs e) { if (!initializing) ConfigureGameTelemetry(); }
 
@@ -173,7 +173,7 @@ public partial class MainWindow
             remoteProcessMenu.ShowAt(RemoteProcessPicker);
             search.Focus();
         }
-        catch (Exception error) when (error is TimeoutException or IOException or InvalidOperationException) { GameNotice.Text = "无法取得主机的程序：" + error.Message; }
+        catch (Exception error) when (error is TimeoutException or IOException or InvalidOperationException) { GameNotice.Text = "无法获取主机的程序：" + error.Message; }
         finally { RemoteProcessPicker.IsEnabled = true; }
     }
     private sealed record ProcessChoice(RemoteProcess? Process, string Label) { public override string ToString() => Label; }
@@ -189,7 +189,7 @@ public partial class MainWindow
     {
         if (Clipboard is null || MangoHudOption.Text is not { } option) return;
         await Clipboard.SetTextAsync(option);
-        MangoHudStatus.Text = "已复制启动选项。贴到 Steam 游戏的「内容 → 启动选项」后开启游戏。";
+        MangoHudStatus.Text = "已复制启动选项。贴到 Steam 游戏的「内容 → 启动选项」后启动游戏。";
     }
 
     private void ClearGameReadings()
@@ -204,7 +204,7 @@ public partial class MainWindow
         cpuHistory = new(); gpuHistory = new(); frameHistory = new(); downloadHistory = new(); uploadHistory = new();
         CpuTrace.Update([]); GpuTrace.Update([]); FrameTrace.Update([]); DownloadTrace.Update([]); UploadTrace.Update([]);
         LowCaption.Text = "最近 60 秒 · 至少 100 帧";
-        FrameScale.Text = "帧间隔 · ms"; NetworkScale.Text = "整机网络 · 共用刻度";
+        FrameScale.Text = "帧间隔 · ms"; NetworkScale.Text = "整机网络 · 共享刻度";
         displayedFrameGeneration = -1;
         TelemetryStatus.Text = "无有效样本";
         LastGameSnapshot = null;
@@ -278,7 +278,7 @@ public partial class MainWindow
         VramCaption.Text = vram.HasValue ? "以上 GPU 的专用显存" : GpuReading("memory-used")?.Reason ?? (gpuRoot is null ? snapshot.HardwareStatus : "此 GPU 未提供显存数据");
         MonitoringReading? Cpu(string name) => readings.FirstOrDefault(r => r.Identity == "/cpu/0/" + name);
         CpuDetails.Text = readings.Any(r => r.Identity.StartsWith("/cpu/", StringComparison.Ordinal))
-            ? "整机 CPU · 感测最高值\n" + Number(Cpu("temperature")?.Value) + " °C · " + Number(Cpu("clock")?.Value, "0") + " MHz\n" + Number(Cpu("power")?.Value) + " W"
+            ? "整机 CPU · 传感最高值\n" + Number(Cpu("temperature")?.Value) + " °C · " + Number(Cpu("clock")?.Value, "0") + " MHz\n" + Number(Cpu("power")?.Value) + " W"
             : "整机 CPU\n" + snapshot.HardwareStatus;
         ToolTip.SetTip(CpuDetails, Cpu("power") is { Value: null, Reason: { } reason } ? "功耗：" + reason : null);
 

@@ -34,7 +34,7 @@ public partial class MainWindow
                 "\n" + r.Identity + " · " + r.Time.ToLocalTime().ToString("HH:mm:ss")));
         }
         catch (OperationCanceledException) { SensorStatus.Text = "已停止；再次读取需要手动启用。"; }
-        catch (Exception error) { SensorStatus.Text = "无法取得感测数据：" + error.Message; }
+        catch (Exception error) { SensorStatus.Text = "无法获取传感数据：" + error.Message; }
         finally
         {
             sensorCapture = null;

@@ -117,7 +117,7 @@ public partial class MainWindow
         if (CurrentPage != "home" || HomeCustomizeOpen) return;
         LoadHomeEditor(model.Settings.Home ?? new HomeSettings());
         UpdateBackgroundEditor();
-        HomeSettingsStatus.Text = "套用后保存；关闭不会保留本次变更。";
+        HomeSettingsStatus.Text = "应用后保存；关闭不会保留本次变更。";
         homePreviousFocus = FocusManager?.GetFocusedElement();
         HomeCustomizeOverlay.IsVisible = true;
         HomeLayer.IsEnabled = NavigationScale.IsEnabled = false;
@@ -143,8 +143,8 @@ public partial class MainWindow
         Clock24Toggle.IsChecked = options.Use24Hours; ClockSecondsToggle.IsChecked = options.ShowSeconds; ClockDateToggle.IsChecked = options.ShowDate;
         ClockColorInput.Text = options.Color; BackgroundPathInput.Text = options.MediaPath ?? "";
     }
-    private void OnResetHome(object? sender, RoutedEventArgs e) { LoadHomeEditor(new()); HomeSettingsStatus.Text = "已恢复编辑栏位，按套用后保存。原背景文件不会删除。"; }
-    private void OnCenterClock(object? sender, RoutedEventArgs e) { ClockXSlider.Value = ClockYSlider.Value = .5; HomeSettingsStatus.Text = "位置已归中；按套用后保存。"; }
+    private void OnResetHome(object? sender, RoutedEventArgs e) { LoadHomeEditor(new()); HomeSettingsStatus.Text = "已恢复编辑栏位，按应用后保存。原背景文件不会删除。"; }
+    private void OnCenterClock(object? sender, RoutedEventArgs e) { ClockXSlider.Value = ClockYSlider.Value = .5; HomeSettingsStatus.Text = "位置已归中；按应用后保存。"; }
     private void OnBackgroundKindChanged(object? sender, SelectionChangedEventArgs e) => UpdateBackgroundEditor();
     private void UpdateBackgroundEditor()
     {
@@ -171,10 +171,10 @@ public partial class MainWindow
     }
     public void SelectBackgroundFile(string? path)
     {
-        if (!HomeSettings.IsLocalPath(path)) { HomeSettingsStatus.Text = "请选择本机磁碟上的文件，不支持网络位置。"; return; }
+        if (!HomeSettings.IsLocalPath(path)) { HomeSettingsStatus.Text = "请选择本机磁盘上的文件，不支持网络位置。"; return; }
         BackgroundPathInput.Text = path;
         BackgroundPicker.SelectedIndex = Path.GetExtension(path!).Equals(".mp4", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
-        HomeSettingsStatus.Text = "已选择文件；按套用后才会载入。";
+        HomeSettingsStatus.Text = "已选择文件；按应用后才会加载。";
     }
     private void OnApplyHome(object? sender, RoutedEventArgs e) => ApplyHome();
     public bool ApplyHome()
@@ -217,7 +217,7 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         if (utilityWidgets.Count > 0)
         {
-            menu.Items.Add(new MenuItem { Header = "选取现有组件", IsEnabled = false });
+            menu.Items.Add(new MenuItem { Header = "选择现有组件", IsEnabled = false });
             var ordinal = 0;
             foreach (var widget in utilityWidgets.Values)
             {
@@ -248,7 +248,7 @@ public partial class MainWindow
         AttachUtilityWidget(widget);
         BringToFront(utilityWidgets[widget.Id].Frame);
         utilityWidgets[widget.Id].Frame.SelectForEditing();
-        HomeMediaStatus.Text = crowded ? "首页空间已满；新组件已放在最上层，可拖动调整或从组件清单选取。" : "";
+        HomeMediaStatus.Text = crowded ? "首页空间已满；新组件已放在最上层，可拖动调整或从组件列表选择。" : "";
         HomeHint.IsVisible = !crowded;
         UpdateHomeActivity();
         return true;
@@ -312,11 +312,11 @@ public partial class MainWindow
     }
     internal const string OnlineUsageHeader = "Claude 线上用量（非官方）";
     private const string OnlineUsageMainWarning =
-        "这个组件显示主机的用量：主机的连接助手会用主机上 Claude Code CLI 的登录 token，最多每 5 分钟呼叫一次 api.anthropic.com 的未公开用量端点。token 不会传到这台设备，设备只收到百分比与重置时间。\n\n" +
+        "这个组件显示主机的用量：主机的连接助手会用主机上 Claude Code CLI 的登录 token，最多每 5 分钟请求一次 api.anthropic.com 的未公开用量端点。token 不会传到这台设备，设备只收到百分比与重置时间。\n\n" +
         "主机也需要在连接助手菜单勾选「允许设备使用 Claude 线上用量」。这个端点没有公开文件，可能随时失效或改变。";
     private const string OnlineUsageWarning =
-        "Secondary 会读取 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，最多每 5 分钟传送一次到 api.anthropic.com 的未公开用量端点，以取得五小时与每周百分比。\n\n" +
-        "这个端点没有公开文件，可能随时失效或改变。token 只送往该端点，不会保存或显示。Claude 桌面版的登录不在这个文件，只用桌面版时会显示「无法取得」。";
+        "Secondary 会读取 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，最多每 5 分钟传送一次到 api.anthropic.com 的未公开用量端点，以获取五小时与每周百分比。\n\n" +
+        "这个端点没有公开文件，可能随时失效或改变。token 只送往该端点，不会保存或显示。Claude 桌面版的登录不在这个文件，只用桌面版时会显示「无法获取」。";
     private bool SaveUtilityWidget(HomeWidgetSettings next)
     {
         var home = model.Settings.Home ?? new();

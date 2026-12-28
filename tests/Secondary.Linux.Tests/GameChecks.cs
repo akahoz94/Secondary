@@ -139,7 +139,7 @@ internal static class GameChecks
             "amdgpu reports busy percent, edge temperature, core clock and average power");
         Check(Value(first, "/gpu-amd/0/memory-used") == 2048 && Value(first, "/gpu-amd/0/memory-total") == 8192, "amdgpu reports VRAM in MB");
         Check(Value(first, "/gpu-intel/1/clock") == 850 && Value(first, "/gpu-intel/1/load") is null, "i915 reports its actual frequency; load needs a second RC6 reading");
-        Check(first.First(r => r.Identity == "/gpu-intel/1/memory-used").Reason?.Contains("共用", StringComparison.Ordinal) == true, "An integrated GPU explains why it has no VRAM reading");
+        Check(first.First(r => r.Identity == "/gpu-intel/1/memory-used").Reason?.Contains("共享", StringComparison.Ordinal) == true, "An integrated GPU explains why it has no VRAM reading");
         seconds = 102;
         if (raplFixture) Write(Path.Combine(rapl, "energy_uj"), "31000000\n");
         Write(Path.Combine(intel, "gt", "gt0", "rc6_residency_ms"), "11500\n");
@@ -209,7 +209,7 @@ internal static class GameChecks
         seconds = 202;
         Clients(3_000_000_000, 3_200_000_000, 41000, 200000);
         var load = sampler.Sample().Single(r => r.Identity == "/gpu-intel/1/load");
-        Check(load.Value is { } busy && Math.Abs(busy - 50) < .001 && load.Reason == "DRM 用户端最忙引擎", "Intel load uses DRM engine time instead of the RC6 estimate when clients report it");
+        Check(load.Value is { } busy && Math.Abs(busy - 50) < .001 && load.Reason == "DRM 客户端最忙引擎", "Intel load uses DRM engine time instead of the RC6 estimate when clients report it");
     }
 
     private const string Header = "os,cpu,gpu,ram,kernel,driver,cpuscheduler\nUbuntu 26.04,Intel Core i5-1035G4,Iris Plus,8 GB,6.17,Mesa 25,\n" +
@@ -310,7 +310,7 @@ internal static class GameChecks
         Check(picker.IsVisible && picker.ItemCount == 2, "With two GPUs a picker chooses which one the gauges show");
         picker.SelectedIndex = 1; Pump();
         for (var i = 0; i < 150 && !Text("GpuDetails").Contains("Iris", StringComparison.Ordinal); i++) { Thread.Sleep(10); Pump(); window.TickGame(); }
-        Check(Text("GpuDetails").Contains("Iris", StringComparison.Ordinal) && Text("VramValue") == "—" && Text("VramCaption").Contains("共用", StringComparison.Ordinal), "Switching GPU shows the integrated card and explains its missing VRAM");
+        Check(Text("GpuDetails").Contains("Iris", StringComparison.Ordinal) && Text("VramValue") == "—" && Text("VramCaption").Contains("共享", StringComparison.Ordinal), "Switching GPU shows the integrated card and explains its missing VRAM");
         Check(Text("GameNotice").Contains("MangoHud · vkcube", StringComparison.Ordinal) && Text("GameSourceState") == "LIVE / HIGH", "The notice names the game and the state reads LIVE");
         Check(window.FindControl<TelemetryTrace>("FrameTrace")!.Points.Any(p => p.Value is not null), "The frame pacing curve receives points");
         if (output is not null) { for (var i = 0; i < 20; i++) Pump(); window.CaptureRenderedFrame()?.Save(Path.Combine(output, "linux-game.png"), PngBitmapEncoderOptions.Default); }

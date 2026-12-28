@@ -33,7 +33,7 @@ public partial class App : Application
                 settingsPath = Path.Combine(benchmarkDirectory, "settings.json");
             }
             catch (Exception error) when (error is ArgumentException or IOException)
-            { MessageBox.Show("性能量测参数无效：" + error.Message, "Secondary"); Shutdown(2); return; }
+            { MessageBox.Show("性能测量参数无效：" + error.Message, "Secondary"); Shutdown(2); return; }
         }
         else
         {
@@ -53,11 +53,13 @@ public partial class App : Application
         var window = new MainWindow(model, registerHotkey: !benchmark,
             shortcutsPath: benchmarkDirectory is null ? null : Path.Combine(benchmarkDirectory, "shortcuts.json"));
         MainWindow = window;
-        tray = new TrayService(window, () => Shutdown(), new Secondary.Windows.AppStartup());
+        // Measurement runs are window-only: skipping the tray keeps the benchmark profile identical
+        // to a normal session's window work without adding a notification-area icon.
+        if (!benchmark) tray = new TrayService(window, () => Shutdown(), new Secondary.Windows.AppStartup());
         if (!benchmark) StartConnection(window, Path.GetDirectoryName(settingsPath)!);
         // A configured display must auto-show on launch (including --background login startup).
         // Without this, the window stays hidden in the tray and the Loaded handler that enters
-        // fullscreen on the saved display never runs, forcing a manual "显示介面" click.
+        // fullscreen on the saved display never runs, forcing a manual "显示界面" click.
         var hasSavedDisplay = DisplayPolicy.FindSaved(model.Displays, model.Settings.DisplayId) is not null;
         if (!background || hasSavedDisplay) window.Show();
         instance?.Listen(() => Dispatcher.BeginInvoke(() => window.ShowInterface()));
@@ -78,7 +80,7 @@ public partial class App : Application
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             AppDiagnostics.Write("connection-identity", error);
-            problem = "连接模式无法启用：无法建立本机连接身分（" + error.Message + "）。";
+            problem = "连接模式无法启用：无法创建本机连接身份（" + error.Message + "）。";
         }
         window.AttachConnection(connection, problem);
         connection?.Start();

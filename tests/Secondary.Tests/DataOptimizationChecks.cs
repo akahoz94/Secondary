@@ -56,7 +56,7 @@ internal static class DataOptimizationChecks
                 "Largest fixture below the shared UTF8 limit round trips");
             check(!library.Save(At(left + 1)) && new ShortcutLibrary(shortcutPath).Load().Length == limitEntries.Length,
                 "Next fixture above the UTF8 limit is rejected without damage");
-            var escaped = new[] { new ShortcutEntry("unicode", "中文快捷方式", Steps: [new("Open", @"C:\Game.exe", "引号\"及反斜线\\\n字元")]) };
+            var escaped = new[] { new ShortcutEntry("unicode", "中文快捷方式", Steps: [new("Open", @"C:\Game.exe", "引号\"及反斜线\\\n字符")]) };
             check(library.Save(escaped) && new ShortcutLibrary(shortcutPath).Load().Single().Steps![0].Arguments == escaped[0].Steps![0].Arguments,
                 "Multibyte and escaped shortcut content shares save and load representation");
 

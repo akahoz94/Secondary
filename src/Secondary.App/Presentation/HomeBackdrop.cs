@@ -102,7 +102,7 @@ public sealed class HomeBackdrop : Grid, IDisposable
             Report("");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Runtime.InteropServices.COMException or FileFormatException)
-        { AppDiagnostics.Write("background-load", e); Release(); Report("背景无法载入，已回退静态背景。" + e.Message); }
+        { AppDiagnostics.Write("background-load", e); Release(); Report("背景无法加载，已回退静态背景。" + e.Message); }
     }
     private bool IsCurrentImage(int generation, CancellationToken cancellation) =>
         !disposed && active && !SystemParameters.HighContrast && !cancellation.IsCancellationRequested && generation == imageGeneration && options.Background == "Image";
@@ -135,8 +135,8 @@ public sealed class HomeBackdrop : Grid, IDisposable
                     if (!IsCurrentImage(generation, cancellation)) return;
                     Release();
                     var detail = e is ImageLimitException ? e.Message : e is FileNotFoundException or DirectoryNotFoundException
-                        ? "背景文件不存在，请重新选择。" : "请确认图片格式与文件存取权限。";
-                    Report("背景无法载入，已回退静态背景。" + detail);
+                        ? "背景文件不存在，请重新选择。" : "请确认图片格式与文件访问权限。";
+                    Report("背景无法加载，已回退静态背景。" + detail);
                 }, DispatcherPriority.Normal, cancellation).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -154,7 +154,7 @@ public sealed class HomeBackdrop : Grid, IDisposable
         if (file.Length > MaxImageBytes) throw new ImageLimitException("图片超过 80 MB，请改用较小的图片。");
         using var stream = new CancellableReadStream(file, cancellation);
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-        if (decoder.Frames.Count == 0) throw new ImageLimitException("图片没有可显示的界面。");
+        if (decoder.Frames.Count == 0) throw new ImageLimitException("图片没有可显示的帧。");
         var frame = decoder.Frames[0]; var width = frame.PixelWidth; var height = frame.PixelHeight;
         if (width <= 0 || height <= 0 || width > MaxSourceDimension || height > MaxSourceDimension || (long)width * height > MaxSourcePixels)
             throw new ImageLimitException("图片像素过大，请先缩小到 1 亿像素以下，单边不超过 32,768 像素。");

@@ -22,9 +22,11 @@ public partial class MainWindow
     // The app picker and the launcher tiles' icons read the same catalog; tests swap in a fixture.
     public Platform.AppCatalog AppCatalog { get => Launchpad.Catalog; set => Launchpad.Catalog = value; }
     private ShortcutEditor? shortcutEditor;
+    private WebsiteEditor? websiteEditor;
     public LaunchpadView Launchpad { get; private set; } = null!;
     public bool ShortcutEditorOpen => ShortcutEditorOverlay.IsVisible;
     public ShortcutEditor? OpenShortcutEditor => shortcutEditor;
+    public WebsiteEditor? OpenWebsiteEditor => websiteEditor;
 
     private void InitializeShortcuts(string? shortcutsPath)
     {
@@ -67,16 +69,40 @@ public partial class MainWindow
         editor.NameInput.Focus();
         return await pending.Task is { } edited ? (edited, editor.Main) : null;
     }
+    public async Task<(ShortcutEntry Entry, bool Main)?> AddWebsiteAsync(string group, string mainName, bool main, bool canChoose)
+    {
+        CloseShortcutEditor(null);
+        var pending = shortcutEdit = new TaskCompletionSource<ShortcutEntry?>();
+        var editor = websiteEditor = new WebsiteEditor(group, mainName, main, canChoose);
+        ShortcutEditorTitle.Text = "添加网址";
+        ShortcutEditorSubtitle.Text = "网页快开 · 保存不会打开网页，首次点击仍会请你确认";
+        SaveShortcutButton.Content = "添加";
+        ShortcutEditorHost.Content = editor;
+        ShortcutEditorError.Content = editor.Error;
+        ShortcutEditorHost.Offset = default;
+        ShortcutEditorOverlay.IsVisible = true;
+        editor.UrlInput.Focus();
+        return await pending.Task is { } added ? (added, editor.Main) : null;
+    }
     public void CloseShortcutEditor(ShortcutEntry? result)
     {
         ShortcutEditorOverlay.IsVisible = false;
         ShortcutEditorHost.Content = null; ShortcutEditorError.Content = null;
-        shortcutEditor = null;
+        shortcutEditor = null; websiteEditor = null;
+        ShortcutEditorTitle.Text = "编辑快捷方式";
+        ShortcutEditorSubtitle.Text = "自定义入口与执行步骤 · 保存不会启动任何操作";
+        SaveShortcutButton.Content = "保存";
         var pending = shortcutEdit; shortcutEdit = null;
         pending?.TrySetResult(result);
     }
     public bool SaveShortcutEditor()
     {
+        if (websiteEditor is not null)
+        {
+            if (websiteEditor.TryBuild() is not { } website) return false;
+            CloseShortcutEditor(website);
+            return true;
+        }
         if (shortcutEditor?.TryBuild() is not { } built) return false;
         CloseShortcutEditor(built);
         return true;

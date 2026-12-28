@@ -48,7 +48,7 @@ public sealed class ConnectTray : IDisposable
         Menu.ShowImageMargin = false;
         Menu.Opening += (_, _) => Build();
         Build();
-        icon = new NotifyIcon { Icon = SystemIcons.Application, ContextMenuStrip = Menu, Visible = showIcon, Text = TrayText };
+        icon = new NotifyIcon { Icon = LoadAppIcon(), ContextMenuStrip = Menu, Visible = showIcon, Text = TrayText };
         icon.DoubleClick += (_, _) => ShowStatus();
         // The hotkey belongs to the connected device; without one it is released for other programs.
         server.Changed += () => Invoke(() => { icon.Text = TrayText; if (server.ActiveDevice is null) Hotkey.Clear(); });
@@ -56,6 +56,16 @@ public sealed class ConnectTray : IDisposable
     }
 
     public string StatusText => server.ActiveDevice is { } device ? $"已连接：{device}（{server.ActiveAddress}）" : "等待设备连接";
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var path = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(path) && Icon.ExtractAssociatedIcon(path) is { } extracted) return extracted;
+        }
+        catch (Exception) { }
+        return SystemIcons.Application;
+    }
     // NotifyIcon text is limited to 127 characters.
     public string TrayText { get { var text = "Secondary 连接助手 · " + StatusText; return text.Length > 127 ? text[..127] : text; } }
 
@@ -131,7 +141,7 @@ public sealed class ConnectTray : IDisposable
         online.CheckedChanged += (_, _) =>
         {
             if (online.Checked && !Confirm("允许设备使用 Claude 线上用量？" + Environment.NewLine + Environment.NewLine +
-                "设备的 AI 用量组件开启线上用量时，连接助手会读取这台电脑 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，" +
+                "设备的 AI 用量组件启用线上用量时，连接助手会读取这台电脑 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，" +
                 "最多每 5 分钟传送一次到 api.anthropic.com 的未公开用量端点。token 不会传给设备，设备只收到百分比与重置时间。"))
             { online.Checked = false; return; }
             Usage.AllowOnline = online.Checked;

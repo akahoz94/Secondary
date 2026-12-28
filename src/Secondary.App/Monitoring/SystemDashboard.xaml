@@ -34,7 +34,7 @@
              <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
              <TextBlock Grid.Column="1" Text="{Binding UsageLabel}" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="13"/>
             </Grid>
-            <ProgressBar Value="{Binding Percent, Mode=OneWay}" Minimum="0" Maximum="100" Height="10" Margin="0,12,0,12" IsEnabled="{Binding IsValid}" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 磁碟使用率}">
+            <ProgressBar Value="{Binding Percent, Mode=OneWay}" Minimum="0" Maximum="100" Height="10" Margin="0,12,0,12" IsEnabled="{Binding IsValid}" AutomationProperties.Name="{Binding Name, StringFormat={}{0} 磁盘使用率}">
              <ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid x:Name="PART_Track" Background="{DynamicResource InsetBrush}"><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" CornerRadius="5"/></Grid></ControlTemplate></ProgressBar.Template>
             </ProgressBar>
             <TextBlock Text="{Binding CapacityLabel}" Style="{DynamicResource Label}" FontSize="13"/>

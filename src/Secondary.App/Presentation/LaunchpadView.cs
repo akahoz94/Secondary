@@ -63,15 +63,16 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     public string ExecutionStatus => status.Text;
     public Task ExecutionCompletion { get; private set; } = Task.CompletedTask;
     internal void PrepareMeasurementEntries() => Save(Enumerable.Range(1, 200).Select(i =>
-        new ShortcutEntry("measure-" + i, "量测入口 " + i, "量测分组 " + i % 8, Steps: [new("Open", "https://example.invalid/" + i)])).ToArray());
+        new ShortcutEntry("measure-" + i, "测量入口 " + i, "测量分组 " + i % 8, Steps: [new("Open", "https://example.invalid/" + i)])).ToArray());
     public LaunchpadView(string path)
     {
         library = new(path); libraryPath = path; entries = library.Load(); runner = new(executor);
         EditDialog = (entry,mainName,main,canChoose) => ShortcutDialogs.Edit(Owner,entry,mainName,main,canChoose);
+        WebsiteDialog = (group,mainName,main,canChoose) => ShortcutDialogs.AddWebsite(Owner,group,mainName,main,canChoose);
         InitializeTransfer();
         Children.Add(new TextBlock { Text = "YOUR LAUNCHPAD", FontSize = 11 });
         Children.Add(new TextBlock { Text = "快捷导航", FontSize = 34, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,6,0,8) });
-        Children.Add(new TextBlock { Text = "拖入桌面快捷方式、文件或文件夹即可添加；拖动现有快捷方式可排序。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,20) });
+        Children.Add(new TextBlock { Text = "拖入桌面快捷方式、文件、文件夹或网址即可添加；也可用「＋ 添加网址」做网页快开；拖动现有快捷方式可排序。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,20) });
         var toolbar = new WrapPanel(); toolbar.Children.Add(groups);
         System.Windows.Automation.AutomationProperties.SetName(groups,"快捷方式分组");
         EditorMenu.SetEnabled(search, true);
@@ -84,6 +85,10 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         System.Windows.Automation.AutomationProperties.SetName(layoutToggle,"切换分组排列方向");
         toolbar.Children.Add(layoutToggle);
         toolbar.Children.Add(ShortcutDialogs.Button("＋ 添加",Add));
+        var addWebsite = ShortcutDialogs.Button("＋ 添加网址",AddWebsite);
+        System.Windows.Automation.AutomationProperties.SetName(addWebsite,"添加网址");
+        addWebsite.ToolTip = "做一个网页快开：输入网址即可添加，例如 bilibili.com";
+        toolbar.Children.Add(addWebsite);
         toolbar.Children.Add(ShortcutDialogs.Button("名称排序",() => Save(entries.OrderBy(e => e.Name,StringComparer.CurrentCultureIgnoreCase).ToArray())));
         toolbar.Children.Add(ShortcutDialogs.Button("全部信任",TrustAll));
         toolbar.Children.Add(ShortcutDialogs.Button("导出设置",Export));
@@ -100,7 +105,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         groups.SelectionChanged += (_, _) => { if (!filtering) RenderTiles(); };
         Background = Brushes.Transparent;
         AllowDrop = true; Drop += OnDrop; DragOver += (_, e) => HandleExternalDrag(e,false);
-        Refresh(); status.Text = library.Error ?? "尚未执行任何快捷方式。首次使用请按「＋ 添加」，也可拖入文件或网址。";
+        Refresh(); status.Text = library.Error ?? "尚未执行任何快捷方式。首次使用请按「＋ 添加」或「＋ 添加网址」，也可拖入文件或网址。";
     }
     private Window Owner => Window.GetWindow(this);
     private bool Save(ShortcutEntry[] next)
@@ -171,7 +176,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
             };
             groupSections.Children.Add(section);
         }
-        if (groupSections.Children.Count == 0) groupSections.Children.Add(new TextBlock { Text = query.Length > 0 ? $"没有匹配「{query}」的快捷方式" : entries.Length == 0 && library.Pending.Length == 0 && RemoteGroups.Length == 0 ? "还没有快捷方式\n添加常用程序、文件夹、网站，或建立自己的步骤式巨集。" : "没有符合条件的快捷方式", TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Margin = new Thickness(8,24,8,24) });
+        if (groupSections.Children.Count == 0) groupSections.Children.Add(new TextBlock { Text = query.Length > 0 ? $"没有匹配「{query}」的快捷方式" : entries.Length == 0 && library.Pending.Length == 0 && RemoteGroups.Length == 0 ? "还没有快捷方式\n添加常用程序、文件夹、网站，或创建自己的步骤式宏。" : "没有符合条件的快捷方式", TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Margin = new Thickness(8,24,8,24) });
         Dispatcher.BeginInvoke(UpdateHorizontalExtent,DispatcherPriority.Loaded);
     }
     private void AttachViewport()
@@ -315,8 +320,22 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         }
     }
     private string? MainName => remote is { State: Secondary.Shared.Connection.LinkState.Connected } link ? link.ConnectedName ?? "主机" : null;
-    private void SaveLocal(ShortcutEntry changed) =>
+    private bool SaveLocal(ShortcutEntry changed) =>
         Save(entries.Any(e => e.Id == changed.Id) ? entries.Select(e => e.Id == changed.Id ? changed : e).ToArray() : entries.Append(changed).ToArray());
+    // Web quick open: only asks for an address and stores a single "open" step.
+    public void AddWebsite()
+    {
+        var mainName = MainName;
+        if (mainName is null && library.ReadOnly) { status.Text = library.Error; return; }
+        if (WebsiteDialog(SelectedGroup,mainName,false,mainName is not null) is not { } result) return;
+        if (result.Main) { _ = SaveRemoteAsync(result.Entry); return; }
+        if (library.ReadOnly) { status.Text = library.Error; return; }
+        var target = result.Entry.Steps![0].Target;
+        var duplicate = entries.FirstOrDefault(e => e.Steps is { Length: 1 } && e.Steps[0].Kind == "Open" && e.Steps[0].Arguments.Length == 0 && string.Equals(e.Steps[0].Target,target,StringComparison.OrdinalIgnoreCase));
+        if (duplicate is not null) { status.Text = $"「{duplicate.Name}」已经打开同一个网址，这次没有重复添加。"; return; }
+        if (entries.Length >= 200) { status.Text = "快捷方式已达 200 个上限；请先删除一个再添加。"; return; }
+        if (SaveLocal(result.Entry)) status.Text = $"已添加网址「{result.Entry.Name}」；保存不会打开网页，首次点击仍会请你确认。";
+    }
     // While connected, a new shortcut is stored and run either here or on the main computer, chosen in the editor.
     public void Add()
     {
@@ -329,6 +348,8 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     }
     // The editor: entry, main computer's name (null when not connected), stored on the main computer, location can be chosen.
     public Func<ShortcutEntry,string?,bool,bool,(ShortcutEntry Entry, bool Main)?> EditDialog { get; set; }
+    // The website dialog: default group, main computer's name (null when not connected), stored on the main computer, location can be chosen.
+    public Func<string,string?,bool,bool,(ShortcutEntry Entry, bool Main)?> WebsiteDialog { get; set; }
     private void OnDrop(object sender, DragEventArgs e)
     {
         HandleExternalDrag(e,true);
@@ -371,7 +392,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
             next.Add(entry); added++;
         }
         if (added > 0 && !Save(next.ToArray())) return 0;
-                status.Text = $"已添加 {added} 个；略过 {skipped} 个（重复、不存在、不支持或已达上限）。没有启动任何目标；可右键编辑。";
+                status.Text = $"已添加 {added} 个；跳过 {skipped} 个（重复、不存在、不支持或已达上限）。没有启动任何目标；可右键编辑。";
         return added;
     }
     private bool MatchesCurrentExecution(ShortcutEntry snapshot, out ShortcutEntry current)
@@ -379,7 +400,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
         current = entries.FirstOrDefault(e => e.Id == snapshot.Id)!;
         if (current is not null && current.ApprovedFingerprint == snapshot.ApprovedFingerprint &&
             current.Steps is not null && snapshot.Steps is not null && current.Steps.SequenceEqual(snapshot.Steps)) return true;
-        status.Text = "快捷方式已变更或移除，这次未执行；请重新点选并确认。";
+        status.Text = "快捷方式已变更或移除，这次未执行；请重新点击并确认。";
         return false;
     }
     private async Task SetExecutionStatus(CancellationTokenSource owner, string text)
@@ -396,7 +417,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
     }
     private async Task Launch(ShortcutEntry entry)
     {
-        if (disposed || execution is not null || !CanRun()) { status.Text = "目前不能执行；请先取消正在进行的巨集。"; return; }
+        if (disposed || execution is not null || !CanRun()) { status.Text = "目前不能执行；请先取消正在进行的宏。"; return; }
         // A tile may outlive an edit made elsewhere. Resolve its current entry
         // before review and copy the immutable steps for this launch attempt.
         var currentEntry = entries.FirstOrDefault(e => e.Id == entry.Id);
@@ -448,7 +469,7 @@ public sealed partial class LaunchpadView : StackPanel, IDisposable
             cancellation.Token.ThrowIfCancellationRequested();
             await SetExecutionStatus(cancellation, "已完成：" + approvedEntry.Name).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { await SetExecutionStatus(cancellation, "已取消；不会关闭已开启的程序，也不能撤销已完成的操作。").ConfigureAwait(false); }
+        catch (OperationCanceledException) { await SetExecutionStatus(cancellation, "已取消；不会关闭已打开的程序，也不能撤销已完成的操作。").ConfigureAwait(false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException)
         {
             AppDiagnostics.Write("shortcut-execution", e);

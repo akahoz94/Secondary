@@ -206,7 +206,7 @@ public sealed partial class HomeUtilityWidget
     private void ShowUsage(AiUsageSnapshot snapshot, DateTimeOffset now, string agePrefix = "")
     {
         if (claudeUsage is null || codexUsage is null) return;
-        ShowSection(claudeUsage, snapshot.Claude, now, snapshot.ClaudeOnlineProblem is { } problem ? ("线上用量无法取得：") + problem :
+        ShowSection(claudeUsage, snapshot.Claude, now, snapshot.ClaudeOnlineProblem is { } problem ? ("线上用量无法获取：") + problem :
             snapshot.Claude.HasData ? "" : ("桌面版不提供百分比，用完额度时显示重置时间"), agePrefix);
         ShowSection(codexUsage, snapshot.Codex, now, snapshot.Codex.HasData ? "" :
             ("尚无纪录，使用 Codex 后自动显示"), agePrefix);

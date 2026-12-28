@@ -10,10 +10,10 @@ using Secondary.Core;
 namespace Secondary.App.Presentation;
 
 /// <summary>
-/// Applies the active Chinese writing system to already-materialised UI. Source strings are
-/// authored in Traditional Chinese; the original wording is cached on each element so switching
-/// back is lossless. CJK-capable controls are also switched to a single matching font family,
-/// which avoids the mixed-font metrics that caused clipped/uneven Simplified Chinese labels.
+/// Applies the unified Mainland Chinese font stack to already-materialised UI. Source strings are
+/// authored directly in Simplified Chinese; the attached property keeps the historical API surface
+/// and lets elements be re-localised when the theme changes. CJK-capable controls are switched to a
+/// single matching font family, which avoids the mixed-font metrics that caused clipped labels.
 /// </summary>
 public static class ChineseLocalization
 {
@@ -23,9 +23,7 @@ public static class ChineseLocalization
     public static string? GetSourceText(DependencyObject element) => (string?)element.GetValue(SourceTextProperty);
     public static void SetSourceText(DependencyObject element, string? value) => element.SetValue(SourceTextProperty, value);
 
-    internal static string FontStack => ChineseLocale.IsSimplified
-        ? "Segoe UI Variable, Microsoft YaHei UI, Microsoft JhengHei UI"
-        : "Segoe UI Variable, Microsoft JhengHei UI, Microsoft YaHei UI";
+    internal static string FontStack => "Segoe UI Variable, Microsoft YaHei UI";
 
     // Only stacks that explicitly name a CJK font are switched to the unified CJK stack.
     // Everything else (icons, digits, symbols — including combined stacks such as

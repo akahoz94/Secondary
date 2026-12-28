@@ -35,13 +35,14 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
     public HomeWidgetSettings Settings { get; private set; }
     public bool IsRefreshing => refresh.IsEnabled;
     public event Func<HomeWidgetSettings, bool>? SaveRequested;
-    public static string Title(string kind) => kind switch { "Calendar" => ("日历"), "Note" => ("便签"), "Countdown" => ("倒数计时"), "Stopwatch" => ("码表"), "Todo" => ("待办清单"), "Counter" => ("计数器"), "TimeProgress" => ("时间进度"), "Media" => ("媒体"), "Weather" => ("天气"), "EventCountdown" => ("倒数日"), "AiUsage" => ("AI 用量"), "Shortcuts" => ("快捷方式"), "Pomodoro" => ("番茄钟"), "BluetoothBattery" => ("蓝牙电量"), "Network" => ("网络"), "VolumeMixer" => ("音量混音"), _ => kind };
+    public static string Title(string kind) => kind switch { "Calendar" => ("日历"), "Note" => ("便签"), "Countdown" => ("倒计时"), "Stopwatch" => ("秒表"), "Todo" => ("待办清单"), "Counter" => ("计数器"), "TimeProgress" => ("时间进度"), "Media" => ("媒体"), "Weather" => ("天气"), "EventCountdown" => ("倒数日"), "AiUsage" => ("AI 用量"), "Shortcuts" => ("快捷方式"), "Pomodoro" => ("番茄钟"), "BluetoothBattery" => ("蓝牙电量"), "Network" => ("网络"), "VolumeMixer" => ("音量混音"), _ => kind };
     public const string ManageShortcutsCommand = "__manage_shortcuts__";
     // Set by MainWindow so pinned shortcuts can reuse the launchpad's confirmation + execution flow.
     // The widget is passed along so multiple windows never cross-trigger each other.
     public static Action<HomeUtilityWidget, string>? LaunchShortcutById;
     public static Action<HomeUtilityWidget, string>? EditShortcutById;
     public static Action? AddShortcut;
+    public static Action? AddWebsiteShortcut;
     public static Func<HomeUtilityWidget, string>? ShortcutsFilePath;
     // Raised when the shared shortcuts library or a widget's pinned ids change, so all widgets stay in sync.
     public static event Action? ShortcutLibraryChanged;
@@ -158,12 +159,17 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
         if (Settings.Kind == "Countdown" && elapsed.Elapsed.TotalMinutes >= Settings.Minutes) elapsed.Reset();
         elapsed.Start(); toggle!.Content = ("暂停"); UpdateTime();
     }
+    private string lastReadout = "", lastTimeStatus = "";
     private void UpdateTime()
     {
         var remaining = Settings.Kind == "Countdown" ? TimeSpan.FromMinutes(Settings.Minutes) - elapsed.Elapsed : elapsed.Elapsed;
         if (remaining < TimeSpan.Zero) { remaining = TimeSpan.Zero; elapsed.Stop(); toggle!.Content = ("重新开始"); }
-        readout.Text = $"{(int)remaining.TotalHours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}";
-        status.Text = Settings.Kind == "Countdown" && remaining == TimeSpan.Zero ? ("时间到！") : ("切页继续计时；关闭程序后重设。");
+        // Only touch the text blocks when the rendered second actually changes; the timer ticks
+        // four times per visible second otherwise, and every assignment allocates a new string.
+        var text = $"{(int)remaining.TotalHours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}";
+        if (!string.Equals(text, lastReadout, StringComparison.Ordinal)) { lastReadout = text; readout.Text = text; }
+        var message = Settings.Kind == "Countdown" && remaining == TimeSpan.Zero ? ("时间到！") : ("切页继续计时；关闭程序后重设。");
+        if (!string.Equals(message, lastTimeStatus, StringComparison.Ordinal)) { lastTimeStatus = message; status.Text = message; }
     }
     private void OnTick(object? sender, EventArgs e)
     {
@@ -230,5 +236,5 @@ public sealed partial class HomeUtilityWidget : Border, IDisposable
         }
         UpdateResponsiveLayout();
     }
-    public void Dispose() { disposed = true; widgetActive = false; ChineseLocale.Changed -= Relocalize; PauseWeatherRequests(); PauseUsageRequests(); PauseBluetoothRequests(); if (Settings.Kind == "AiUsage") SetUsageSubscription(false); SetMediaSubscription(false); refresh.Stop(); refresh.Tick -= OnTick; elapsed.Stop(); }
+    public void Dispose() { disposed = true; widgetActive = false; ChineseLocale.Changed -= Relocalize; PauseWeatherRequests(); PauseUsageRequests(); PauseBluetoothRequests(); bluetoothRequest?.Dispose(); bluetoothRequest = null; if (Settings.Kind == "AiUsage") SetUsageSubscription(false); SetMediaSubscription(false); refresh.Stop(); refresh.Tick -= OnTick; elapsed.Stop(); }
 }

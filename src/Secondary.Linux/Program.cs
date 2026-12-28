@@ -24,7 +24,7 @@ public static class Program
             // A running instance owns the settings; forward the request and leave.
             var command = options.ToggleGame ? InstanceCommand.ToggleGame : InstanceCommand.Show;
             if (SingleInstanceCoordinator.SendAsync(paths.SettingsPath, command).GetAwaiter().GetResult()) return 0;
-            Console.Error.WriteLine("secondary: 已有执行中的 Secondary，但暂时无法响应。请从系统托盘显示界面。");
+            Console.Error.WriteLine("secondary: 已有正在运行的 Secondary，但暂时无法响应。请从系统托盘显示界面。");
             return 1;
         }
         try

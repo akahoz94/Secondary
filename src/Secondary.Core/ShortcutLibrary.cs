@@ -52,14 +52,14 @@ public static class ShortcutPolicy
             }
             if (step.Kind is not ("Open" or "Script")) return "不支持的步骤。";
             var web = Uri.TryCreate(step.Target,UriKind.Absolute,out var uri) && uri.Scheme is "http" or "https";
-            if (!web && !rules.IsLocalPath(step.Target)) return rules.UnixPaths ? "目标需为以 / 开头的本机路径或 HTTP／HTTPS 网址。" : "目标需为本机磁碟路径（例如 C:\\）或 HTTP／HTTPS 网址。";
+            if (!web && !rules.IsLocalPath(step.Target)) return rules.UnixPaths ? "目标需为以 / 开头的本机路径或 HTTP／HTTPS 网址。" : "目标需为本机磁盘路径（例如 C:\\）或 HTTP／HTTPS 网址。";
             var extension = Path.GetExtension(step.Target).ToLowerInvariant();
             if (step.Kind == "Script" && (web || !rules.ScriptExtensions.Contains(extension))) return rules.ScriptMessage;
             if (step.Kind == "Open" && rules.OpenBlocked.Contains(extension)) return rules.OpenBlockedMessage;
             if (step.WorkingDirectory.Length > 0 && !rules.IsLocalPath(step.WorkingDirectory)) return "工作目录需为本机绝对路径。";
             if (web && (step.Arguments.Length > 0 || step.WorkingDirectory.Length > 0)) return "网站不接受参数或工作目录。";
             if (step.Kind == "Open" && step.Arguments.Length > 0 && (web || !rules.ArgumentExtensions.Contains(extension))) return rules.ArgumentsMessage;
-            if (step.Target.Contains('"') || step.Target.Contains('\r') || step.Target.Contains('\n')) return "目标包含无效字元。";
+            if (step.Target.Contains('"') || step.Target.Contains('\r') || step.Target.Contains('\n')) return "目标包含无效字符。";
             if (step.Kind == "Script" && step.Arguments.Length > 0) return "本阶段脚本不接受额外参数；请在脚本内设置。";
         }
         return null;
@@ -100,13 +100,13 @@ public sealed class ShortcutLibrary(string path, ShortcutRules? rules = null)
             if (!File.Exists(path)) return [];
             var doc = BoundedJson.Read<ShortcutDocument>(path, MaximumBytes, "快捷方式数据过大。");
             if (doc?.Version != 1 || doc.Entries is null || doc.Entries.Length > 200 || doc.Entries.Any(e => e is null || !ShortcutPolicy.ValidAnywhere(e)) || doc.Entries.Select(e => e.Id).Distinct().Count() != doc.Entries.Length)
-                throw new InvalidDataException("快捷方式数据格式不正确；保留原档，未覆写。");
+                throw new InvalidDataException("快捷方式数据格式不正确；保留原文件，未覆写。");
             // Shortcuts saved by an earlier version that only another system can run become pending
             // instead of making the whole file unreadable; the next save stores them that way.
             var runnable = doc.Entries.Where(e => ShortcutPolicy.Validate(e, rules) is null).ToArray();
             var pending = (doc.Pending ?? []).Concat(doc.Entries.Where(e => ShortcutPolicy.Validate(e, rules) is not null)).ToArray();
             if (pending.Length > 200 || pending.Any(e => e is null || !ShortcutPolicy.ValidAnywhere(e)) || pending.Select(e => e.Id).Concat(runnable.Select(e => e.Id)).Distinct().Count() != pending.Length + runnable.Length)
-                throw new InvalidDataException("快捷方式数据格式不正确；保留原档，未覆写。");
+                throw new InvalidDataException("快捷方式数据格式不正确；保留原文件，未覆写。");
             Pending = pending;
             GroupLayout = doc.GroupLayout == "Horizontal" ? "Horizontal" : "Vertical";
             return runnable;
@@ -124,7 +124,7 @@ public sealed class ShortcutLibrary(string path, ShortcutRules? rules = null)
         try
         {
             var bytes = BoundedJson.Serialize(new ShortcutDocument(Entries:entries,GroupLayout:GroupLayout,Pending:pending.Length > 0 ? pending : null), MaximumBytes,
-                "快捷方式数据超过 4 MB，请缩减步骤或启动参数；原档未覆写。");
+                "快捷方式数据超过 4 MB，请缩减步骤或启动参数；原文件未覆写。");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             File.WriteAllBytes(temp, bytes);
             File.Move(temp,path,true); Error = null; Pending = pending; return true;
@@ -197,7 +197,7 @@ public sealed class ShortcutRunner(IShortcutExecutor executor)
     public async Task Run(ShortcutEntry entry, Action<int> progress, CancellationToken cancellation)
     {
         if (ShortcutPolicy.Validate(entry, Rules) is { } error) throw new InvalidOperationException(error);
-        if (Interlocked.CompareExchange(ref running,1,0) != 0) throw new InvalidOperationException("已有巨集正在执行。");
+        if (Interlocked.CompareExchange(ref running,1,0) != 0) throw new InvalidOperationException("已有宏正在执行。");
         try
         {
             for (var i = 0; i < entry.Steps!.Length; i++)

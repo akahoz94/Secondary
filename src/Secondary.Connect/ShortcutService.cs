@@ -154,7 +154,7 @@ public sealed class ShortcutService
             await runner.Run(entry, step => _ = Progress($"在主机执行「{entry.Name}」· 步骤 {step}/{steps}"), token).ConfigureAwait(false);
             await Finish(true, "已在主机完成：" + entry.Name).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { await Finish(false, "已取消；不会关闭已开启的程序，也不能撤销已完成的操作。").ConfigureAwait(false); }
+        catch (OperationCanceledException) { await Finish(false, "已取消；不会关闭已打开的程序，也不能撤销已完成的操作。").ConfigureAwait(false); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException)
         {
             AppDiagnostics.Write("connect-shortcut", error);

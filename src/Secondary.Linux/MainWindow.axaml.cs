@@ -253,14 +253,14 @@ public partial class MainWindow : Window, Shortcuts.ILaunchpadHost
     private async Task BindShortcutAsync()
     {
         if (!HotkeyGesture.TryParse(model.Settings.Hotkey, out var gesture)) gesture = HotkeyGesture.TryParse("Ctrl+Alt+G", out var fallback) ? fallback : null;
-        if (bindShortcut is null || gesture is null) { HotkeyStatus.Text = "找不到桌面入口服务；请使用下方指令绑定自订快捷键。"; return; }
+        if (bindShortcut is null || gesture is null) { HotkeyStatus.Text = "找不到桌面入口服务；请使用下方指令绑定自定义快捷键。"; return; }
         HotkeyStatus.Text = "正在向桌面要求 " + gesture + "，请留意系统对话框。";
         var result = await bindShortcut(ShortcutTrigger.ToXdg(gesture));
         ShortcutOutcome = result.State;
         HotkeyStatus.Text = result.State switch
         {
             ShortcutState.NotAllowed when launcher.State is LauncherState.Missing or LauncherState.Elsewhere => "GNOME 需要先在下方「桌面整合」加入应用程序菜单，才允许绑定全局快捷键；也可使用下方指令。",
-            ShortcutState.Unsupported or ShortcutState.NotAllowed => result.Detail + "请使用下方指令绑定自订快捷键。",
+            ShortcutState.Unsupported or ShortcutState.NotAllowed => result.Detail + "请使用下方指令绑定自定义快捷键。",
             _ => result.Detail
         };
     }

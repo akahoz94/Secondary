@@ -205,6 +205,18 @@ try
     Check(ShortcutPolicy.Filter([link,folder],"文件","工作").Single().Id == "b", "Shortcut search combines group and text");
     Check(ShortcutPolicy.Move([link,folder],"b","a")[0].Id == "b", "Shortcut drag reorder changes persisted order");
     Check(ShortcutPolicy.Validate(link with { Steps = [new("Open","javascript:alert(1)")] }) is not null, "Shortcut blocks non HTTP schemes");
+    Check(WebsiteShortcut.TryNormalize("bilibili.com", out var site, out _) && site == "https://bilibili.com/" && WebsiteShortcut.DefaultName(site) == "bilibili.com",
+        "Bare domains become https website shortcuts named after the host");
+    Check(WebsiteShortcut.TryNormalize("  https://www.example.com/a?b=1  ", out var full, out _) && full == "https://www.example.com/a?b=1" && WebsiteShortcut.DefaultName(full) == "example.com",
+        "Full addresses are kept and default names drop www");
+    Check(WebsiteShortcut.TryNormalize("http://localhost:8080/x", out var localSite, out _) && localSite == "http://localhost:8080/x", "Host and port addresses are accepted");
+    Check(!WebsiteShortcut.TryNormalize("javascript:alert(1)", out _, out _) && !WebsiteShortcut.TryNormalize("ftp://example.com", out _, out _)
+        && !WebsiteShortcut.TryNormalize(@"C:\Games\x.exe", out _, out _) && !WebsiteShortcut.TryNormalize("exa mple.com", out _, out _)
+        && !WebsiteShortcut.TryNormalize("", out _, out _), "Website quick open rejects non-http schemes, local paths, spaces and empty input");
+    var siteEntry = WebsiteShortcut.Create("", "example.com", "工作");
+    Check(siteEntry.Name == "example.com" && siteEntry.Group == "工作" && siteEntry.Steps!.Single() is { Kind: "Open", Target: "https://example.com/" } && ShortcutPolicy.Validate(siteEntry) is null,
+        "Website shortcuts store a single open step without arguments");
+    Check(WebsiteShortcut.Create("哔哩哔哩", "https://www.bilibili.com/", "日常", "📺").Name == "哔哩哔哩", "A custom website name and icon are kept");
     Check(ShortcutPolicy.Validate(link with { Steps = [new("Open",@"C:\x.ps1")] }) is not null, "Script cannot bypass explicit script step");
     Check(ShortcutPolicy.Validate(link with { Steps = [new("Script",@"C:\x.ps1")] }) is null, "Explicit script step is supported");
     Check(ShortcutPolicy.Validate(link with { Steps = [new("Wait",Seconds:0)] }) is not null, "Macro wait duration bounded");

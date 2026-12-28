@@ -109,7 +109,7 @@ public static class DeviceLink
                     RemoteCertificateValidationCallback = (_, _, _, _) => true
                 }, limit.Token).ConfigureAwait(false);
             }
-            if (ssl.RemoteCertificate is not { } certificate) throw new AuthenticationException("主机没有提供凭证");
+            if (ssl.RemoteCertificate is not { } certificate) throw new AuthenticationException("主机没有提供凭据");
             return (new FrameChannel(ssl), ConnectionIdentity.FingerprintOf(certificate));
         }
         catch
@@ -148,7 +148,7 @@ public static class DeviceLink
         try
         {
             if (fingerprint != helper.Fingerprint)
-                throw new ConnectionRefusedException("identity-changed", "这个位址的主机身分与配对时不同；为安全起见不连接。若主机重新安装过，请移除后重新配对。");
+                throw new ConnectionRefusedException("identity-changed", "这个位址的主机身份与配对时不同；为安全起见不连接。若主机重新安装过，请移除后重新配对。");
             await channel.SendAsync(Message("hello", ("protocol", ProtocolVersion), ("name", deviceName), ("intent", "connect")), token).ConfigureAwait(false);
             var welcome = await channel.ReceiveAsync(HandshakeTimeout, token).ConfigureAwait(false);
             ThrowIfError(welcome);

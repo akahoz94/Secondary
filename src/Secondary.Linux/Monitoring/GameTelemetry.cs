@@ -106,7 +106,7 @@ public sealed class GameTelemetrySession(bool high, SystemSampler system, Hardwa
                 TelemetrySourceState.Stale => "MangoHud 记录已停止更新：" + frameSource + "（游戏可能已结束或暂停）",
                 _ when frameSource is not null && !hasHeader => "已找到 " + frameSource + " 的记录，等待 MangoHud 写入栏位",
                 _ when frameSource is not null => "等待 " + frameSource + " 的新帧",
-                _ => "等待 MangoHud 记录；请用下方启动选项开启游戏"
+                _ => "等待 MangoHud 记录；请用下方启动选项启动游戏"
             };
             // Stale or stopped frames must not keep showing an old frame rate.
             var shown = frameState == TelemetrySourceState.Available ? frameStatistics with { LowOnePercent = perFrame == false ? null : frameStatistics.LowOnePercent } : NoFrames;

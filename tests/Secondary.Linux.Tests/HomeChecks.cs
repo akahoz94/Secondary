@@ -424,7 +424,7 @@ internal static class HomeChecks
         Check(texts.Contains("桌面版不提供百分比，用完额度时显示重置时间") && texts.Count(t => t == "没有数据") == 2, "Linux AI usage explains missing Claude percentages");
         var before = widget.UsageSnapshot;
         Check(widget.SetClaudeOnline(true) && saved is { ClaudeOnline: true }, "Enabling Claude online usage saves the widget option");
-        Check(WaitFor(() => !ReferenceEquals(widget.UsageSnapshot, before)) && widget.UsageTexts.Any(t => t.StartsWith("线上用量无法取得：找不到 Claude Code CLI 登录凭证", StringComparison.Ordinal)),
+        Check(WaitFor(() => !ReferenceEquals(widget.UsageSnapshot, before)) && widget.UsageTexts.Any(t => t.StartsWith("线上用量无法获取：找不到 Claude Code CLI 登录凭据", StringComparison.Ordinal)),
             "Enabled online usage without CLI credentials shows it is unavailable");
         widget.SetActive(false);
         Check(!widget.IsRefreshing, "The AI usage widget stops refreshing when inactive");

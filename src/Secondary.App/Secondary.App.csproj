@@ -4,7 +4,11 @@
     <WindowsSdkPackageVersion>10.0.22621.57</WindowsSdkPackageVersion>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget><ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup><Resource Include="Assets\app.ico" /></ItemGroup>
+  <!-- Desktop app: keep the GC heap tight after widget/page reloads instead of hoarding freed segments. -->
+  <ItemGroup><RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Secondary.Core/Secondary.Core.csproj" /><ProjectReference Include="../Secondary.Shared/Secondary.Shared.csproj" /><ProjectReference Include="../Secondary.Windows/Secondary.Windows.csproj" /></ItemGroup>
   <ItemGroup>
     <Content Include="../../.tools/monitoring/PresentMon-2.6.0-x64.exe" Condition="Exists('../../.tools/monitoring/PresentMon-2.6.0-x64.exe')" Link="Monitoring/PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

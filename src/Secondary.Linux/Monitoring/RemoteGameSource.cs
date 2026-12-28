@@ -67,7 +67,7 @@ public sealed class RemoteGameSource(ConnectionController controller, bool high,
             result.Add(new MonitoringReading(name + " / load", "主机", "/gpu-main/0/load", s.Time, s.Gpu, "%",
                 s.Gpu.HasValue ? ReadingState.Available : ReadingState.Unavailable, s.Gpu.HasValue ? null : s.GpuStatus));
             result.Add(new MonitoringReading(name + " / memory-used", "主机", "/gpu-main/0/memory-used", s.Time, null, "MB", ReadingState.Unavailable,
-                "温度、时脉、功耗与显存需要开启「主机硬件感测」"));
+                "温度、频率、功耗与显存需要启用「主机硬件传感」"));
         }
         foreach (var reading in s.Sensors.Where(r => r.Identity.StartsWith("/intelcpu/", StringComparison.Ordinal) || r.Identity.StartsWith("/amdcpu/", StringComparison.Ordinal)))
         {

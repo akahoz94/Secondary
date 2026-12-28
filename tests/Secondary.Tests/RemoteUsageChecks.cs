@@ -13,7 +13,7 @@ internal static class RemoteUsageChecks
     private static readonly DateTimeOffset Resets = DateTimeOffset.FromUnixTimeSeconds(1792516800);
     private static readonly AiUsageSnapshot Sample = new(
         new ProviderUsage(new UsageWindow(49, Resets), new UsageWindow(100, Resets.AddDays(4), true), Resets.AddHours(-1)),
-        new ProviderUsage(null, new UsageWindow(6.5, Resets.AddDays(2)), Resets.AddHours(-2)), "主机未允许线上用量（在连接助手菜单开启）");
+        new ProviderUsage(null, new UsageWindow(6.5, Resets.AddDays(2)), Resets.AddHours(-2)), "主机未允许线上用量（在连接助手菜单中启用）");
 
     private sealed class FakeHelper
     {

@@ -65,7 +65,7 @@ public sealed class ConnectionController(ConnectionIdentity identity, PairedStor
     // The device's hotkey, registered on the main computer while connected so the same keys work there.
     public string? Hotkey { get => hotkey; set { hotkey = value; _ = SendHotkeyAsync(); } }
     public string? HotkeyStatus { get; private set; }
-    public string? StoreProblem => helpers.LoadError ?? helpers.SaveError ?? (identity.Recreated ? "本机连接身分已重新建立，先前的配对需要重新进行。" : null);
+    public string? StoreProblem => helpers.LoadError ?? helpers.SaveError ?? (identity.Recreated ? "本机连接身份已重新创建，先前的配对需要重新进行。" : null);
 
     public IReadOnlyList<HelperEntry> Helpers
     {
@@ -102,7 +102,7 @@ public sealed class ConnectionController(ConnectionIdentity identity, PairedStor
                     helpers.Save(peer with { Address = result.Address, Port = result.Port });
             SearchStatus = results.Count == 0
                 ? "没有找到主机。请确认主机已执行连接助手、两台在同一个网络，且 Windows 防火墙允许连接助手使用「私人网络」；也可以手动输入 IP。"
-                : results.Any(r => r.Protocol != ProtocolVersion) ? "找到的主机中有版本不相容的连接助手，请更新到同一版本。" : $"找到 {results.Count} 台主机。";
+                : results.Any(r => r.Protocol != ProtocolVersion) ? "找到的主机中有版本不兼容的连接助手，请更新到同一版本。" : $"找到 {results.Count} 台主机。";
         }
         catch (Exception error) when (error is SocketException or IOException) { SearchStatus = "无法搜索：" + error.Message + "；可以手动输入 IP。"; }
         finally { Searching = false; Raise(); }

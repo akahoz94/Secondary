@@ -31,7 +31,7 @@ public sealed class GameTelemetrySession(bool high, bool sensors, GameTarget? ta
     private SystemSample? system;
     private double? gpu;
     private string systemStatus = "等待系统采样";
-    private string gpuStatus = "等待 GPU 基准", sensorStatus = sensors ? "正在启动感测助手" : "硬件助手未启用";
+    private string gpuStatus = "等待 GPU 基准", sensorStatus = sensors ? "正在启动传感助手" : "硬件助手未启用";
     private string frameStatus = target is null ? "请手动选择游戏程序" : "等待 PresentMon";
     private SensorSnapshot? sensorSnapshot;
     private readonly FrameWindow frames = new(target?.Id ?? 0);
@@ -89,7 +89,7 @@ public sealed class GameTelemetrySession(bool high, bool sensors, GameTarget? ta
                 var expired = currentSensors.Readings.Count(r => r.State == ReadingState.Available && !Fresh(r.Time, now, high ? 8 : 25));
                 if (expired > 0)
                     currentSensors = currentSensors with { Readings = currentSensors.Readings.Select(r => r.State == ReadingState.Available && !Fresh(r.Time, now, high ? 8 : 25)
-                        ? r with { Value = null, State = ReadingState.Unavailable, Reason = "感测数据已过期或时间无效；等待新的硬件读数。" } : r).ToArray() };
+                        ? r with { Value = null, State = ReadingState.Unavailable, Reason = "传感数据已过期或时间无效；等待新的硬件读数。" } : r).ToArray() };
                 var available = currentSensors.Readings.Any(r => r.State == ReadingState.Available);
                 if (!available) { hardwareState = expired > 0 ? TelemetrySourceState.Stale : TelemetrySourceState.Failed; hardwareStatus = expired > 0 ? "硬件读数已过期；助手传输仍持续，等待新数据" : "硬件助手已连接，来源目前无可用读数"; }
                 else if (expired > 0) hardwareStatus = "部分硬件读数已过期；其他来源照常更新";

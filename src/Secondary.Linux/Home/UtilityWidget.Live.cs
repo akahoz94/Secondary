@@ -193,7 +193,7 @@ public sealed partial class UtilityWidget
         {
             if (!disposed && widgetActive && !request.IsCancellationRequested)
             {
-                mediaState!.Text = "无法读取系统媒体工作阶段";
+                mediaState!.Text = "无法读取系统媒体会话";
                 mediaPrevious!.IsEnabled = mediaToggle!.IsEnabled = mediaNext!.IsEnabled = false;
             }
         }

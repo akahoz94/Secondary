@@ -33,7 +33,7 @@ public sealed class SystemModule(SystemDashboardModel model, Dispatcher dispatch
         var token = owner.Token;
         var gameMode = game;
         var highSampling = high;
-        model.Status = "正在取得采样基准…";
+        model.Status = "正在获取采样基准…";
         // One serial worker, no overlapping queries, no UI-thread native calls,
         // and at most one awaited dispatcher update. Old generations cannot publish.
         worker = Task.Run(async () =>

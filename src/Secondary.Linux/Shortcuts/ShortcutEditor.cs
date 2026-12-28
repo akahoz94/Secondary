@@ -72,10 +72,10 @@ public sealed class ShortcutEditor : StackPanel
         Children.Add(Surface(basic));
         stepHeading = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 22, 0, 6) };
         Children.Add(stepHeading);
-        Children.Add(new TextBlock { Text = "由上往下依序执行；简单快捷方式只需一个「开启」步骤。", Classes = { "label" }, FontSize = 12, Margin = new Thickness(0, 0, 0, 14) });
+        Children.Add(new TextBlock { Text = "由上往下依次执行；简单快捷方式只需一个「打开」步骤。", Classes = { "label" }, FontSize = 12, Margin = new Thickness(0, 0, 0, 14) });
         foreach (var step in entry.Steps ?? [new ShortcutStep()]) steps.Add(new StepEditor(step, Storage));
         var add = new WrapPanel();
-        foreach (var (kind, title) in new[] { ("Open", "＋ 开启"), ("Wait", "＋ 等待"), ("Script", "＋ 脚本") })
+        foreach (var (kind, title) in new[] { ("Open", "＋ 打开"), ("Wait", "＋ 等待"), ("Script", "＋ 脚本") })
             add.Children.Add(Button(title, () => AddStep(kind)));
         Children.Add(stepsPanel); Children.Add(add);
         keysNote = new TextBlock { Classes = { "label" }, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
@@ -92,7 +92,7 @@ public sealed class ShortcutEditor : StackPanel
     private void Describe()
     {
         if (placementHint is not null) placementHint.Text = Main
-            ? "存在主机上并在主机执行，套用 Windows 规则；路径请填主机上的位置（例如 C:\\Games\\game.exe）。第一次执行或内容变更后，需要在主机上确认。"
+            ? "存在主机上并在主机执行，应用 Windows 规则；路径请填主机上的位置（例如 C:\\Games\\game.exe）。第一次执行或内容变更后，需要在主机上确认。"
             : "存在这台设备并在这台设备执行。";
         keysNote!.Text = Main ? "Linux 版编辑器没有「窗口快捷键」步骤；需要时请在 Windows 设备编辑。" : localRules.KeysUnsupported ?? "";
         keysNote.IsVisible = keysNote.Text.Length > 0;
@@ -170,7 +170,7 @@ public sealed class ShortcutEditor : StackPanel
     {
         private readonly string kind;
         private readonly TextBox? target, args, working, seconds;
-        public string Caption => kind switch { "Open" => "开启目标", "Wait" => "等待", "Keys" => "窗口快捷键（Linux 不支持）", _ => "外部脚本" };
+        public string Caption => kind switch { "Open" => "打开目标", "Wait" => "等待", "Keys" => "窗口快捷键（Linux 不支持）", _ => "外部脚本" };
         public TextBox? Target => target;
         public TextBox? Arguments => args;
         public TextBox? Seconds => seconds;
@@ -193,7 +193,7 @@ public sealed class ShortcutEditor : StackPanel
             browse.HorizontalAlignment = HorizontalAlignment.Right; browse.Margin = new Thickness(0, 8, 0, 0);
             Children.Add(browse);
             var advanced = new StackPanel { IsVisible = step.Arguments.Length > 0 || step.WorkingDirectory.Length > 0 };
-            var expand = Button("进阶选项  ⌄", () => advanced.IsVisible = !advanced.IsVisible);
+            var expand = Button("高级选项  ⌄", () => advanced.IsVisible = !advanced.IsVisible);
             expand.HorizontalAlignment = HorizontalAlignment.Left; expand.Margin = new Thickness(0, 12, 0, 0);
             Children.Add(expand); Children.Add(advanced);
             if (kind == "Open") args = Field(advanced, "启动参数 · 仅可执行程序与 AppImage 适用", step.Arguments);

@@ -584,7 +584,7 @@ internal static class WidgetOptimizationChecks
             Dispatch(() => check(online.SetClaudeOnline(true) && saved is { ClaudeOnline: true }, "Enabling Claude online usage saves the widget option"));
             PumpUntil(() => !ReferenceEquals(online.UsageSnapshot, offline));
             Layout(online, 320, 300);
-            check(TextContains(online, "线上用量无法取得：找不到 Claude Code CLI 登录凭证"), "Enabled online usage without CLI credentials shows it is unavailable");
+            check(TextContains(online, "线上用量无法获取：找不到 Claude Code CLI 登录凭据"), "Enabled online usage without CLI credentials shows it is unavailable");
             online.SetActive(false);
 
             check(window.AddHomeWidget("AiUsage"), "AI usage widget can be added to the home page");

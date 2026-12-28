@@ -18,7 +18,12 @@ namespace Secondary.App.Presentation;
 // badge instead — see FallbackBrush and Initial.
 internal static class ShortcutIcons
 {
+    // Icons are cached as small frozen bitmaps; the cache is bounded so a long session with
+    // many different audio sessions or shortcut targets never grows without limit.
+    private const int CacheLimit = 128;
+    private const int IconPixels = 64;
     private static readonly Dictionary<string, ImageSource?> cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> cacheOrder = new();
     // Distinct hues that stay readable on both the light and dark theme.
     private static readonly Color[] palette =
     [
@@ -33,24 +38,25 @@ internal static class ShortcutIcons
         if (string.IsNullOrWhiteSpace(target)) return null;
         if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") return null;
         if (!Path.IsPathRooted(target)) return null;
-        lock (cache)
-        {
-            if (cache.TryGetValue(target, out var cached)) return cached;
-            var icon = Load(target);
-            cache[target] = icon;
-            return icon;
-        }
+        return Cached(target);
     }
 
     // Shell icon for an executable or file path (used by the volume mixer's app rows).
     public static ImageSource? ForPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
+        return Cached(path);
+    }
+
+    private static ImageSource? Cached(string key)
+    {
         lock (cache)
         {
-            if (cache.TryGetValue(path, out var cached)) return cached;
-            var icon = Load(path);
-            cache[path] = icon;
+            if (cache.TryGetValue(key, out var cached)) return cached;
+            var icon = Load(key);
+            while (cache.Count >= CacheLimit && cacheOrder.Count > 0) cache.Remove(cacheOrder.Dequeue());
+            cache[key] = icon;
+            cacheOrder.Enqueue(key);
             return icon;
         }
     }
@@ -176,8 +182,14 @@ internal static class ShortcutIcons
     private static ImageSource ToImage(IntPtr icon)
     {
         var source = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        source.Freeze();
-        return source;
+        // Shell icons arrive at 32–256 px; scaling down to 64 px once keeps every cached icon at
+        // 16 KB instead of up to 256 KB and still covers tiles on 150% DPI screens.
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen()) context.DrawImage(source, new Rect(0, 0, IconPixels, IconPixels));
+        var scaled = new RenderTargetBitmap(IconPixels, IconPixels, 96, 96, PixelFormats.Pbgra32);
+        scaled.Render(visual);
+        scaled.Freeze();
+        return scaled;
     }
 
     private const uint SHGFI_ICON = 0x0000_0100;

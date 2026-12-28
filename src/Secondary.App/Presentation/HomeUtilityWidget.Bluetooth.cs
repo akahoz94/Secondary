@@ -72,7 +72,7 @@ public sealed partial class HomeUtilityWidget
         catch (Exception)
         {
             if (!disposed && !request.IsCancellationRequested)
-                ApplyBluetoothReadings([], "读取蓝牙设备失败；请确认蓝牙已开启并已配对设备。");
+                ApplyBluetoothReadings([], "读取蓝牙设备失败；请确认蓝牙已打开并已配对设备。");
         }
         finally
         {

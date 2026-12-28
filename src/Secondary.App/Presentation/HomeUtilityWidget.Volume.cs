@@ -135,7 +135,12 @@ public sealed partial class HomeUtilityWidget
             updatingVolumeUi = true;
             try { masterSlider.Value = target; } finally { updatingVolumeUi = false; }
         }
-        masterPercent.Text = $"{Math.Round(target):0}%";
+        SetText(masterPercent, $"{Math.Round(target):0}%");
+    }
+
+    private static void SetText(TextBlock block, string text)
+    {
+        if (!string.Equals(block.Text, text, StringComparison.Ordinal)) block.Text = text;
     }
 
     private void SyncVolumeRows(AudioSession[] sessions)
@@ -160,10 +165,11 @@ public sealed partial class HomeUtilityWidget
                         updatingVolumeUi = true;
                         try { row.Slider.Value = target; } finally { updatingVolumeUi = false; }
                     }
-                    row.Percent.Text = $"{Math.Round(target):0}%";
+                    SetText(row.Percent, $"{Math.Round(target):0}%");
                 }
                 row.Muted = session.Muted;
-                row.Mute.Content = session.Muted ? "已静音" : "静音";
+                var muteLabel = session.Muted ? "已静音" : "静音";
+                if (!string.Equals(row.Mute.Content as string, muteLabel, StringComparison.Ordinal)) row.Mute.Content = muteLabel;
                 continue;
             }
             var created = CreateVolumeRow(session);

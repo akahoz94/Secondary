@@ -23,7 +23,7 @@ public partial class MainWindow
         if (CurrentPage != "home" || HomeCustomizeOpen) return;
         LoadHomeEditor(model.Settings.Home ?? new HomeSettings());
         UpdateBackgroundEditor();
-        HomeSettingsStatus.Text = ("套用后保存；关闭不会保留本次变更。");
+        HomeSettingsStatus.Text = ("应用后保存；关闭不会保留本次变更。");
         homePreviousFocus = System.Windows.Input.Keyboard.FocusedElement;
         HomeCustomizeOverlay.Visibility = Visibility.Visible;
         Frame.IsEnabled = NavigationBar.IsEnabled = false;
@@ -80,11 +80,11 @@ public partial class MainWindow
         ClockColorInput.Text = options.Color; BackgroundPathInput.Text = options.MediaPath ?? "";
     }
     private void OnResetHome(object sender, RoutedEventArgs e)
-    { LoadHomeEditor(new()); HomeSettingsStatus.Text = ("已恢复编辑栏位，按套用后保存。原背景文件不会删除。"); }
+    { LoadHomeEditor(new()); HomeSettingsStatus.Text = ("已恢复编辑栏位，按应用后保存。原背景文件不会删除。"); }
     private void OnCenterClock(object sender, RoutedEventArgs e)
     {
         ClockXSlider.Value = ClockYSlider.Value = .5;
-        HomeSettingsStatus.Text = ("位置已归中；按套用后保存。");
+        HomeSettingsStatus.Text = ("位置已归中；按应用后保存。");
     }
     private void UpdateBackgroundEditor()
     {
@@ -101,10 +101,10 @@ public partial class MainWindow
     {
         var picker = new OpenFileDialog { Title = ("选择首页背景"), Filter = ("图片或 MP4 视频|*.jpg;*.jpeg;*.png;*.bmp;*.mp4|图片|*.jpg;*.jpeg;*.png;*.bmp|MP4 视频|*.mp4"), CheckFileExists = true, Multiselect = false };
         if (picker.ShowDialog(this) != true) return;
-        if (!HomeSettings.IsLocalPath(picker.FileName)) { HomeSettingsStatus.Text = ("请选择本机磁碟上的文件，不支持网络位置。"); return; }
+        if (!HomeSettings.IsLocalPath(picker.FileName)) { HomeSettingsStatus.Text = ("请选择本机磁盘上的文件，不支持网络位置。"); return; }
         BackgroundPathInput.Text = picker.FileName;
         BackgroundPicker.SelectedIndex = Path.GetExtension(picker.FileName).Equals(".mp4", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
-        HomeSettingsStatus.Text = ("已选择文件；按套用后才会载入。");
+        HomeSettingsStatus.Text = ("已选择文件；按应用后才会加载。");
     }
     private void OnApplyHome(object sender, RoutedEventArgs e)
     {

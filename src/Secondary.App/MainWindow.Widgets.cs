@@ -19,7 +19,7 @@ public partial class MainWindow
         {
             var header = new StackPanel { MinWidth = 240 };
             header.Children.Add(new TextBlock { Text = HomeUtilityWidget.Title(kind), FontSize = 15, FontWeight = FontWeights.SemiBold });
-            var description = new TextBlock { Text = kind switch { "Calendar" => ("查看日期与月份"), "Note" => ("随手记下想法 · 本机保存"), "Countdown" => ("设置专注时间 · 1–1440 分钟"), "Todo" => ("添加、勾选完成 · 最多 20 项"), "Counter" => ("加减计数 · 自动保存"), "TimeProgress" => ("今日、本周、今年的时间进度"), "Media" => ("目前播放内容与控制"), "Weather" => ("输入城市查看即时天气"), "EventCountdown" => ("自订纪念日或目标日期"), "AiUsage" => ("Claude 与 Codex 的五小时、每周额度"), "Shortcuts" => ("把快捷方式拖入小框框，点击即可运行"), "Pomodoro" => ("25 分钟专注 + 5 分钟休息，循环计时"), "BluetoothBattery" => ("查看已连接蓝牙耳机、鼠标、键盘的电量"), "Network" => ("实时网速、Wi-Fi 信号与延迟"), "VolumeMixer" => ("单独调节每个应用的音量"), _ => ("记录经过时间 · 随时暂停") }, FontSize = 12, Margin = new Thickness(0,4,0,0) };
+            var description = new TextBlock { Text = kind switch { "Calendar" => ("查看日期与月份"), "Note" => ("随手记下想法 · 本机保存"), "Countdown" => ("设置专注时间 · 1–1440 分钟"), "Todo" => ("添加、勾选完成 · 最多 20 项"), "Counter" => ("加减计数 · 自动保存"), "TimeProgress" => ("今日、本周、今年的时间进度"), "Media" => ("目前播放内容与控制"), "Weather" => ("输入城市查看即时天气"), "EventCountdown" => ("自定义纪念日或目标日期"), "AiUsage" => ("Claude 与 Codex 的五小时、每周额度"), "Shortcuts" => ("把快捷方式拖入小框框，点击即可运行"), "Pomodoro" => ("25 分钟专注 + 5 分钟休息，循环计时"), "BluetoothBattery" => ("查看已连接蓝牙耳机、鼠标、键盘的电量"), "Network" => ("实时网速、Wi-Fi 信号与延迟"), "VolumeMixer" => ("单独调节每个应用的音量"), _ => ("记录经过时间 · 随时暂停") }, FontSize = 12, Margin = new Thickness(0,4,0,0) };
             description.SetResourceReference(TextBlock.ForegroundProperty,"MutedBrush"); header.Children.Add(description);
             var item = new MenuItem { Header = header, Style = (Style)FindResource("WidgetMenuItem"), IsEnabled = utilityWidgets.Count < 12 };
             System.Windows.Automation.AutomationProperties.SetName(item,HomeUtilityWidget.Title(kind));
@@ -28,7 +28,7 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         if (utilityWidgets.Count > 0)
         {
-            menu.Items.Add(new MenuItem { Header = ("选取现有组件"), Style = (Style)FindResource("WidgetMenuItem"), IsEnabled = false });
+            menu.Items.Add(new MenuItem { Header = ("选择现有组件"), Style = (Style)FindResource("WidgetMenuItem"), IsEnabled = false });
             var ordinal = 0;
             foreach (var widget in utilityWidgets.Values)
             {
@@ -60,7 +60,7 @@ public partial class MainWindow
         if (!model.SaveHome(home with { Widgets = (home.Widgets ?? []).Append(widget).ToArray() })) { HomeMediaStatus.Text = model.Status; return false; }
         AttachUtilityWidget(widget);
         utilityWidgets[widget.Id].Frame.SelectForEditing();
-        if (crowded) HomeMediaStatus.Text = ("首页空间已满；新组件已放在最上层，可拖动调整或从组件清单选取。");
+        if (crowded) HomeMediaStatus.Text = ("首页空间已满；新组件已放在最上层，可拖动调整或从组件列表选择。");
         else HomeMediaStatus.Text = "";
         UpdateHomeActivity(); return true;
     }
@@ -126,10 +126,10 @@ public partial class MainWindow
         menu.Items.Add(remove); frame.ContextMenu = menu;
     }
     private const string OnlineUsageWarning =
-        "Secondary 会读取 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，最多每 5 分钟传送一次到 api.anthropic.com 的未公开用量端点，以取得五小时与每周百分比。\n\n" +
-        "这个端点没有公开文件，可能随时失效或改变。token 只送往该端点，不会保存或显示。Claude 桌面版的登录不在这个文件，只用桌面版时会显示「无法取得」。";
+        "Secondary 会读取 ~/.claude/.credentials.json 里 Claude Code CLI 的登录 token，最多每 5 分钟传送一次到 api.anthropic.com 的未公开用量端点，以获取五小时与每周百分比。\n\n" +
+        "这个端点没有公开文件，可能随时失效或改变。token 只送往该端点，不会保存或显示。Claude 桌面版的登录不在这个文件，只用桌面版时会显示「无法获取」。";
     private const string OnlineUsageMainWarning =
-        "这个组件显示主机的用量：主机的连接助手会用主机上 Claude Code CLI 的登录 token，最多每 5 分钟呼叫一次 api.anthropic.com 的未公开用量端点。token 不会传到这台设备，设备只收到百分比与重置时间。\n\n" +
+        "这个组件显示主机的用量：主机的连接助手会用主机上 Claude Code CLI 的登录 token，最多每 5 分钟请求一次 api.anthropic.com 的未公开用量端点。token 不会传到这台设备，设备只收到百分比与重置时间。\n\n" +
         "主机也需要在连接助手菜单勾选「允许设备使用 Claude 线上用量」。这个端点没有公开文件，可能随时失效或改变。";
     private bool SaveUtilityWidget(HomeWidgetSettings next)
     {

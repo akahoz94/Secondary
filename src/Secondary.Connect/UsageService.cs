@@ -17,7 +17,7 @@ namespace Secondary.Connect;
 internal sealed class UsageService
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
-    internal const string NotAllowed = "主机未允许线上用量（在连接助手菜单开启）";
+    internal const string NotAllowed = "主机未允许线上用量（在连接助手菜单中启用）";
     private readonly Func<bool, bool, bool, CancellationToken, Task<AiUsageSnapshot>> read;
     private readonly string settingsPath;
     private readonly TimeSpan interval;

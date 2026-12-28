@@ -86,7 +86,7 @@ internal static class ConnectionUiChecks
                         await channel.SendAsync(RemoteUsageMessages.State(new Secondary.Shared.AiUsageSnapshot(
                             wanted.Claude ? new(new(30, DateTimeOffset.UtcNow.AddHours(3).AddMinutes(12).AddSeconds(30)), new(19, DateTimeOffset.UtcNow.AddDays(4)), DateTimeOffset.UtcNow.AddMinutes(-4)) : new(null, null, null),
                             wanted.Codex ? new(null, new(6, DateTimeOffset.UtcNow.AddDays(2)), DateTimeOffset.UtcNow.AddMinutes(-4)) : new(null, null, null),
-                            wanted.ClaudeOnline ? "主机未允许线上用量（在连接助手菜单开启）" : null), DateTimeOffset.UtcNow, "主机用量"), token);
+                            wanted.ClaudeOnline ? "主机未允许线上用量（在连接助手菜单中启用）" : null), DateTimeOffset.UtcNow, "主机用量"), token);
                     break;
                 case "media-control":
                     MediaCommand = Text(message, "command"); Playing = !Playing;
@@ -127,7 +127,7 @@ internal static class ConnectionUiChecks
             "Main computer GPU sensors are renamed for the Linux game page");
         Check(Value("/cpu/0/temperature") == 72 && Value("/cpu/0/clock") == 4800, "Main computer CPU sensors are renamed for the Linux game page");
         var bare = RemoteGameSource.Translate(Sample(1, sensors: false));
-        Check(bare.Single(r => r.Identity == "/gpu-main/0/load").Value == 55 && bare.Single(r => r.Identity == "/gpu-main/0/memory-used").Reason!.Contains("主机硬件感测", StringComparison.Ordinal),
+        Check(bare.Single(r => r.Identity == "/gpu-main/0/load").Value == 55 && bare.Single(r => r.Identity == "/gpu-main/0/memory-used").Reason!.Contains("主机硬件传感", StringComparison.Ordinal),
             "Without sensors the busiest GPU engine is shown and the page explains how to get more");
     }
 

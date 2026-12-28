@@ -52,7 +52,7 @@ public sealed class WindowsSampler(bool enableGpu = true) : ISystemSampler
         if (inventoryAt == 0 || Stopwatch.GetElapsedTime(inventoryAt, now).TotalSeconds >= 30)
         {
             try { adapters = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.NetworkInterfaceType != NetworkInterfaceType.Tunnel).ToArray(); }
-            catch (NetworkInformationException) { adapters = Array.Empty<NetworkInterface>(); networkFailed = true; issues.Add("网络界面清单读取失败"); }
+            catch (NetworkInformationException) { adapters = Array.Empty<NetworkInterface>(); networkFailed = true; issues.Add("网络接口列表读取失败"); }
             var ids = adapters.Select(n => n.Id).ToHashSet();
             foreach (var id in network.Keys.Where(k => !ids.Contains(k)).ToArray()) network.Remove(id);
             if (!game)
@@ -64,7 +64,7 @@ public sealed class WindowsSampler(bool enableGpu = true) : ISystemSampler
                 }
                 catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { cpuName = "处理器信息暂时不可用"; }
                 systemInfo = RuntimeInformation.OSDescription + " · " + RuntimeInformation.OSArchitecture;
-                connections = adapters.Length == 0 ? "没有活动网络界面" : string.Join("\n", adapters.Select(a => a.Name));
+                connections = adapters.Length == 0 ? "没有活动网络接口" : string.Join("\n", adapters.Select(a => a.Name));
                 var volumes = new List<DiskUsage>();
                 var failures = 0;
                 try
@@ -78,9 +78,9 @@ public sealed class WindowsSampler(bool enableGpu = true) : ISystemSampler
                         }
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failures++; }
                     }
-                    storage = failures > 0 ? $"{failures} 个磁碟无法读取；其余照常显示" : volumes.Count == 0 ? "没有可读取的固定磁碟" : "固定磁碟 · 每 30 秒更新容量";
+                    storage = failures > 0 ? $"{failures} 个磁盘无法读取；其余照常显示" : volumes.Count == 0 ? "没有可读取的固定磁盘" : "固定磁盘 · 每 30 秒更新容量";
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { storage = "磁碟信息暂时无法读取"; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { storage = "磁盘信息暂时无法读取"; }
                 disks = volumes.ToArray();
             }
             inventoryAt = now;
@@ -116,10 +116,10 @@ public sealed class WindowsSampler(bool enableGpu = true) : ISystemSampler
             power = (p.AcLineStatus == 1 ? "外接电源" : p.AcLineStatus == 0 ? "使用电池" : "电源状态未知") +
                 (p.BatteryFlag == 255 ? " · 电池状态未知" : (p.BatteryFlag & 128) != 0 ? " · 无电池" : p.BatteryPercent <= 100 ? $" · 电量 {p.BatteryPercent}%" : " · 电量未知");
         return new(cpu, memory.TotalPhysical, memory.AvailablePhysical, validNetwork ? down : null, validNetwork ? up : null,
-            gpuValue, gpuStatus, game ? "游戏模式不读取磁碟" : storage, power, DateTimeOffset.Now,
+            gpuValue, gpuStatus, game ? "游戏模式不读取磁盘" : storage, power, DateTimeOffset.Now,
             game ? Array.Empty<DiskUsage>() : disks, game ? null : cpuName, game ? null : systemInfo, game ? null : connections, game ? 0 : Environment.TickCount64,
             cpuState, memoryState, validNetwork ? TelemetrySourceState.Available : networkFailed ? TelemetrySourceState.Failed : TelemetrySourceState.Waiting,
-            issues.Count > 0 ? string.Join("；", issues) : networkFailed ? "部分网络界面无法读取；可用界面仍更新" : cpu is null ? "CPU／网络正在建立采样基准" : "CPU／内存／网络采样持续更新");
+            issues.Count > 0 ? string.Join("；", issues) : networkFailed ? "部分网络接口无法读取；可用接口仍更新" : cpu is null ? "CPU／网络正在创建采样基准" : "CPU／内存／网络采样持续更新");
     }
     public void Dispose() => gpu?.Dispose();
     [StructLayout(LayoutKind.Sequential)]

@@ -95,7 +95,7 @@ public sealed class SystemSampler(string root = "/")
             sent += long.Parse(fields[8], CultureInfo.InvariantCulture);
             found = true;
         }
-        if (!found) throw new FormatException("/proc/net/dev 没有网络界面");
+        if (!found) throw new FormatException("/proc/net/dev 没有网络接口");
         return (received, sent);
     }
 }

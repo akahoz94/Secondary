@@ -153,7 +153,7 @@ internal static class ConnectionChecks
                 {
                     await raw.SendAsync(Message("hello", ("protocol", 99), ("name", "Future"), ("intent", "connect")), CancellationToken.None);
                     var reply = await raw.ReceiveAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-                    check(Text(reply, "code") == "version" && Text(reply, "message")!.Contains("版本不相容", StringComparison.Ordinal), "A different protocol version is refused with an explanation");
+                    check(Text(reply, "code") == "version" && Text(reply, "message")!.Contains("版本不兼容", StringComparison.Ordinal), "A different protocol version is refused with an explanation");
                 }
 
                 var impostor = paired with { Fingerprint = new string('A', 64) };

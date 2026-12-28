@@ -38,7 +38,7 @@
   <Setter Property="Background" Value="{DynamicResource RailBrush}"/>
   <Setter Property="Foreground" Value="{DynamicResource RailIconBrush}"/>
   <Setter Property="BorderBrush" Value="{DynamicResource RailBorderBrush}"/>
-  <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft JhengHei UI"/>
+  <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft YaHei UI"/>
   <Setter Property="FontSize" Value="14"/>
   <Setter Property="FontWeight" Value="Medium"/>
   <Setter Property="HasDropShadow" Value="False"/>

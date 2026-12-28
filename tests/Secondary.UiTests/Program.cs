@@ -743,6 +743,9 @@ internal static class Program
         Layout(window, root, 1200, 820);
         var shortcutsWidget = canvas.Children.OfType<HomeWidget>().SelectMany(w => w.Children.OfType<HomeUtilityWidget>()).Single(w => w.Settings.Kind == "Shortcuts");
         Check(shortcutsWidget.PinnedShortcutIds.Length == 0 && Descendants(shortcutsWidget).OfType<TextBlock>().Any(t => t.Text == "（还没有固定的快捷方式）"), "Empty shortcuts widget explains pinning");
+        Check(shortcutsWidget.AllowDrop && shortcutsWidget.Background is SolidColorBrush { Color.A: 0 }, "Shortcuts widget is hit-testable across its whole surface for drops");
+        shortcutsWidget.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        Check(VisualTreeHelper.GetParent(shortcutsWidget) is HomeWidget shortcutsFrame && shortcutsFrame.AllowDrop, "Shortcuts widget frame accepts drops over its title strip");
         shortcutsWidget.PinShortcut(pinnedEntry.Id);
         var pinnedTile = Descendants(shortcutsWidget).OfType<Button>()
             .FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == "首页固定项");

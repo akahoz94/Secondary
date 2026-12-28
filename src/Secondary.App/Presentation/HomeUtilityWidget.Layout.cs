@@ -35,9 +35,9 @@ public sealed partial class HomeUtilityWidget
             foreach (var label in calendarLabels) label.FontSize = font;
             calendarHeading!.FontSize = Math.Clamp(17 * scale, 13, 25);
         }
-        if (Settings.Kind is "Countdown" or "Stopwatch" or "Counter")
+        if (Settings.Kind is "Countdown" or "Stopwatch" or "Counter" or "Pomodoro")
         {
-            var reserved = Settings.Kind == "Stopwatch" ? 106 : 150;
+            var reserved = Settings.Kind is "Stopwatch" or "Pomodoro" ? (Settings.Kind == "Pomodoro" ? 172 : 106) : 150;
             numberHost.Height = Math.Clamp(height - reserved, 40, 180);
             numberHost.MaxHeight = 180;
             readout.Margin = new Thickness(0);

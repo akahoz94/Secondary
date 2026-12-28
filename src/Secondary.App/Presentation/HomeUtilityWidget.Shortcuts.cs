@@ -49,29 +49,58 @@ public sealed partial class HomeUtilityWidget
         openLaunchpad.FontSize = 12; openLaunchpad.MinHeight = 30; openLaunchpad.Height = 30; openLaunchpad.Padding = new Thickness(10, 0, 10, 0);
         actions.Children.Add(openLaunchpad);
         body.Children.Add(actions);
+        // A Border with no Background is not hit-testable, so drops over empty space never
+        // reached this widget. Transparent keeps the visuals while accepting drops everywhere.
+        Background = Brushes.Transparent;
         AllowDrop = true;
-        PreviewDragOver += (_, e) =>
-        {
-            var ids = e.Data.GetDataPresent("Secondary.ShortcutId");
-            var files = e.Data.GetDataPresent(DataFormats.FileDrop);
-            var web = !files && Uri.TryCreate(e.Data.GetData(DataFormats.UnicodeText) as string, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
-            e.Effects = (ids || files || web) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        };
-        PreviewDrop += (_, e) =>
-        {
-            e.Handled = true;
-            if (e.Data.GetData("Secondary.ShortcutId") is string id)
-            {
-                var target = FindShortcutTile(e.OriginalSource as DependencyObject);
-                if (target is not null && target.Tag is string beforeId) ReorderPinned(id, beforeId);
-                else PinShortcut(id);
-                return;
-            }
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { ImportShortcutFiles(files); return; }
-            if (e.Data.GetData(DataFormats.UnicodeText) is string text) ImportShortcutUrl(text);
-        };
+        PreviewDragOver += HandleShortcutDragOver;
+        PreviewDrop += HandleShortcutDrop;
+        // The frame's drag strip sits above this content; let drops on the whole widget,
+        // including the title strip, reach the shortcut importer.
+        Loaded += OnShortcutWidgetLoaded;
+        Unloaded += OnShortcutWidgetUnloaded;
         RefreshShortcuts();
+    }
+
+    private HomeWidget? shortcutFrame;
+    private void OnShortcutWidgetLoaded(object sender, RoutedEventArgs e)
+    {
+        if (shortcutFrame is not null || Parent is not HomeWidget frame) return;
+        shortcutFrame = frame;
+        frame.AllowDrop = true;
+        frame.PreviewDragOver += HandleShortcutDragOver;
+        frame.PreviewDrop += HandleShortcutDrop;
+    }
+    private void OnShortcutWidgetUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (shortcutFrame is null) return;
+        shortcutFrame.PreviewDragOver -= HandleShortcutDragOver;
+        shortcutFrame.PreviewDrop -= HandleShortcutDrop;
+        shortcutFrame = null;
+    }
+    private static bool HasShortcutDragData(DragEventArgs e, out bool web)
+    {
+        var files = e.Data.GetDataPresent(DataFormats.FileDrop);
+        web = !files && Uri.TryCreate(e.Data.GetData(DataFormats.UnicodeText) as string, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+        return e.Data.GetDataPresent("Secondary.ShortcutId") || files || web;
+    }
+    private void HandleShortcutDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = HasShortcutDragData(e, out _) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+    private void HandleShortcutDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Data.GetData("Secondary.ShortcutId") is string id)
+        {
+            var target = FindShortcutTile(e.OriginalSource as DependencyObject);
+            if (target is not null && target.Tag is string beforeId) ReorderPinned(id, beforeId);
+            else PinShortcut(id);
+            return;
+        }
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { ImportShortcutFiles(files); return; }
+        if (e.Data.GetData(DataFormats.UnicodeText) is string text) ImportShortcutUrl(text);
     }
 
     public void ReloadShortcuts() { if (Settings.Kind == "Shortcuts") RefreshShortcuts(); }

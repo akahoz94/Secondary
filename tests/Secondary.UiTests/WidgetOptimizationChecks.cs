@@ -84,6 +84,7 @@ internal static class WidgetOptimizationChecks
             check(Descendants(widget).OfType<Button>().All(b => b.MinHeight >= 28), kind + " compact layout retains usable button targets");
             widget.SetActive(false); check(!widget.IsRefreshing, kind + " inactive widget stops its UI timer");
         }
+        CheckFocusAndBluetooth(window, check);
         CheckPlacement(check);
         Task.Run(() => CheckWeatherAsync(check)).GetAwaiter().GetResult();
         CheckWeatherUi(window, check);
@@ -93,6 +94,39 @@ internal static class WidgetOptimizationChecks
         check(oldData.City == "台北" && oldData.Location is null, "Legacy weather city is retained for explicit location selection");
         check(new HomeWidgetSettings("new", "Weather", Location: location).Normalize().Location == location, "Chosen weather coordinates survive settings normalization");
         check(new HomeWidgetSettings("invalid", "Weather", Location: location with { Latitude = double.NaN }).Normalize().Location is null, "Invalid weather coordinates are rejected safely");
+    }
+    private static void CheckFocusAndBluetooth(MainWindow window, Action<bool, string> check)
+    {
+        using var pomodoro = new HomeUtilityWidget(new HomeWidgetSettings("pomo", "Pomodoro", Minutes: 25, BreakMinutes: 5)) { Resources = window.Resources };
+        pomodoro.SaveRequested += _ => true;
+        Layout(pomodoro, 340, 320);
+        Button Btn(string label) => Descendants(pomodoro).OfType<Button>().Single(b => b.Content as string == label);
+        check(TextContains(pomodoro, "25:00") && pomodoro.PomodoroOnFocus && !pomodoro.PomodoroRunning, "Pomodoro starts idle on a 25 minute focus phase");
+        Btn("开始").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(pomodoro.PomodoroRunning && (string)Btn("暂停").Content == "暂停", "Pomodoro starts and switches its button to pause");
+        var advance = typeof(HomeUtilityWidget).GetMethod("AdvancePomodoro", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        advance.Invoke(pomodoro, [false]);
+        check(pomodoro.PomodoroCompleted == 1 && !pomodoro.PomodoroOnFocus && TextContains(pomodoro, "05:00"), "Finishing a focus phase counts a pomodoro and switches to a 5 minute break");
+        Btn("跳过").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(pomodoro.PomodoroCompleted == 1 && pomodoro.PomodoroOnFocus && TextContains(pomodoro, "25:00"), "Skipping a break returns to focus without counting another pomodoro");
+        Btn("重置").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(!pomodoro.PomodoroRunning && TextContains(pomodoro, "已完成 1 个番茄"), "Resetting stops the timer but keeps the completed count");
+        var focusInput = Descendants(pomodoro).OfType<TextBox>().First();
+        focusInput.Text = "0";
+        Btn("开始").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(!pomodoro.PomodoroRunning && TextContains(pomodoro, "1–180"), "Invalid focus duration is rejected before starting");
+        focusInput.Text = "30";
+        Btn("开始").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(pomodoro.PomodoroRunning && pomodoro.Settings.Minutes == 30 && TextContains(pomodoro, "30:00"), "Edited focus duration is saved and applied when starting");
+
+        using var bluetooth = new HomeUtilityWidget(new HomeWidgetSettings("bt", "BluetoothBattery")) { Resources = window.Resources };
+        Layout(bluetooth, 320, 280);
+        bluetooth.ApplyBluetoothReadings([new("蓝牙耳机", 82), new("无线鼠标", 15)], null);
+        Layout(bluetooth, 320, 280);
+        check(bluetooth.BluetoothMetaText.Contains("已连接 2 台") && TextContains(bluetooth, "低于 20%"), "Bluetooth widget lists devices and warns about low battery");
+        check(Descendants(bluetooth).OfType<Grid>().Any(g => AutomationProperties.GetName(g) == "蓝牙耳机 电量 82%"), "Bluetooth rows expose device name and percentage");
+        bluetooth.ApplyBluetoothReadings([], null);
+        check(bluetooth.BluetoothMetaText.Contains("未发现"), "Bluetooth widget explains when no connected device reports battery");
     }
     private static void CheckPlacement(Action<bool, string> check)
     {

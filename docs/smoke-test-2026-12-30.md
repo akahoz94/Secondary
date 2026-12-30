@@ -40,4 +40,4 @@
 
 - 仓库 `README.md`、`docs/*.md` 仍是原版繁体中文历史文档；本次只修正了实际前端 UI 文案。
 - Linux 版仅在 Windows 上通过无头测试验证，未在真实 Linux 桌面运行。
-- 本机当前运行的仍是旧 WPF v1.5.7，原生版尚未替换安装、开机自启未切换；GitHub fork 也未推送。
+- 已完成部署：原生版 exe 安装到 `%LOCALAPPDATA%\Secondary\Secondary.exe`，开机自启 `HKCU\...\Run\Secondary` 已切换为该 exe（带 `--background`），并已推送到 fork `akahoz94/Secondary` 的 `feature/chinese-language-and-startup` 分支；旧 WPF v1.5.7 目录保留未删除。

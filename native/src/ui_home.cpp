@@ -12,14 +12,6 @@ static const wchar_t* KIND_TITLE_UI(const std::wstring& kind) {
     if (kind == L"VolumeMixer") return L"音量合成器"; if (kind == L"Brightness") return L"屏幕亮度"; return L"组件";
 }
 
-Rect App::homeCanvasRect(Rect area) const {
-    // Reserve a clear band for the clock when it is anchored near the top.
-    float clockH = st.home.y < .34f ? 112.f * (float)std::clamp(st.home.size, .6, 2.0) : 0.f;
-    float h = area.h - 36 - 64 - clockH;
-    if (h < 180) h = 180;
-    return { area.x + 16, area.y + 36 + clockH, area.w - 32, h };
-}
-
 Rect App::widgetRect(int idx, float& outScale) {
     auto& w = st.home.widgets[idx];
     float scale = (float)std::clamp(w.scale, 0.3, 3.0);
@@ -69,66 +61,6 @@ static void findWidgetPlacement(Widget& w, const std::vector<Rect>& occ, int ord
     }
 }
 
-void App::normalizeWidgetLayout() {
-    auto& ws = st.home.widgets;
-    if (ws.size() < 2) return;
-    int navH = st.navSize == L"Small" ? 56 : 68;
-    int top = 52, bottom = 100, left = 24, right = 24;
-    if (st.navPos == L"Top") top += navH + 8; else if (st.navPos == L"Left") left = navH + 24; else if (st.navPos == L"Right") right = navH + 24;
-    Rect area{ (float)left, (float)top, (float)(W - left - right), (float)(H - top - bottom) };
-    canvas = homeCanvasRect(area);
-    // Legacy placements from the pre-WPF-geometry builds stored absolute offsets instead of
-    // travel ratios, so every widget collapsed to x/y = 0 or 1. Detect heavy overlap and reflow.
-    std::vector<Rect> rs;
-    for (int i = 0; i < (int)ws.size(); ++i) { float s; rs.push_back(widgetRect(i, s)); }
-    int heavy = 0;
-    for (int i = 0; i < (int)ws.size(); ++i)
-        for (int j = i + 1; j < (int)ws.size(); ++j) {
-            float ix = (std::max)(0.f, (std::min)(rs[i].x + rs[i].w, rs[j].x + rs[j].w) - (std::max)(rs[i].x, rs[j].x));
-            float iy = (std::max)(0.f, (std::min)(rs[i].y + rs[i].h, rs[j].y + rs[j].h) - (std::max)(rs[i].y, rs[j].y));
-            float minArea = (std::min)(rs[i].w * rs[i].h, rs[j].w * rs[j].h);
-            if (minArea > 0 && ix * iy / minArea > 0.15f) ++heavy;
-        }
-    if (heavy < 2) return;
-    int n = (int)ws.size();
-    int maxCols = (std::max)(1, (int)std::floor((canvas.w + 12.f) / (WMIN_W + 12.f)));
-    int bestCols = 0, bestRows = 0;
-    float bestW = 0, bestH = 0, bestScore = 1e9f;
-    for (int cols = 1; cols <= maxCols; ++cols) {
-        int rows = (n + cols - 1) / cols;
-        float cw = (canvas.w - (cols - 1) * 12.f) / cols;
-        float ch = (canvas.h - (rows - 1) * 12.f) / rows;
-        if (cw < WMIN_W || ch < WMIN_H) continue;
-        float ratio = cw / ch;
-        float score = std::fabs(std::log(ratio)); // prefer square-ish cards
-        if (bestCols == 0 || score < bestScore) { bestScore = score; bestCols = cols; bestRows = rows; bestW = cw; bestH = ch; }
-    }
-    if (bestCols > 0) {
-        for (int i = 0; i < n; ++i) {
-            int c = i % bestCols, r = i / bestCols;
-            float x = c * (bestW + 12.f), y = r * (bestH + 12.f);
-            float travelX = canvas.w - bestW, travelY = canvas.h - bestH;
-            Widget& w = ws[i];
-            w.x = travelX > 1 ? x / travelX : 0; w.y = travelY > 1 ? y / travelY : 0;
-            w.hasW = true; w.wscale = std::clamp((bestW - WPAD) / WNAT_W, 0.3f, 3.0f);
-            w.hasH = true; w.hscale = std::clamp((bestH - WPAD) / WNAT_H, 0.3f, 3.0f);
-            w.scale = 1;
-        }
-    } else {
-        // Too crowded even at minimum size: cascade with 36px steps so every title stays visible.
-        float cw = (std::min)(canvas.w, 344.f), ch = (std::min)(canvas.h, 324.f);
-        float travelX = (std::max)(0.f, canvas.w - cw), travelY = (std::max)(0.f, canvas.h - ch);
-        for (int i = 0; i < n; ++i) {
-            Widget& w = ws[i];
-            w.x = travelX > 1 ? (double)std::clamp(i * 24.f / travelX, 0.f, 1.f) : 0;
-            w.y = travelY > 1 ? (double)std::clamp(i * 36.f / travelY, 0.f, 1.f) : 0;
-            w.scale = .72; w.hasW = false; w.hasH = false;
-        }
-    }
-    saveSettingsNow();
-    logLine(L"migrated legacy widget layout: " + std::to_wstring(n) + L" widgets");
-}
-
 void App::addWidgetByKind(const std::wstring& kind) {
     if (st.home.widgets.size() >= 12) { toast(L"最多添加 12 个组件"); return; }
     Widget w; w.id = newId(); w.kind = kind; w.x = 0.5; w.y = 0.5; w.scale = 1;
@@ -147,8 +79,8 @@ void App::removeWidget(int idx) {
 }
 
 void App::paintHome(P& p, Rect area) {
-    canvas = homeCanvasRect(area);
-    normalizeWidgetLayout();   // uses the exact same canvas as rendering
+    canvas = { area.x + 16, area.y + 36, area.w - 32, area.h - 36 - 64 };
+    if (canvas.h < 180) canvas.h = 180;
     paintClock(p, area);
     // widgets (selected last so it draws on top)
     for (int pass = 0; pass < 2; ++pass)

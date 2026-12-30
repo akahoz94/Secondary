@@ -112,7 +112,6 @@ public:
     void relayout();
     void applyDisplay(const DisplayInfo& d, bool save);   // fullscreen on d, like the WPF original
     void returnToWindow();                                // Esc / window mode
-    void normalizeWidgetLayout();                         // one-time migration of legacy overlapping placements
     void setPage(PageId p);
     void invalidate();
     void toast(const std::wstring& msg);
@@ -158,7 +157,6 @@ public:
     bool drawIcon(P& p, const std::wstring& target, const Rect& box, float pad = 0);
 
     // widgets
-    Rect homeCanvasRect(Rect area) const;
     Rect widgetRect(int idx, float& outScale);
     void widgetClick(Widget& w, int idx, const std::wstring& sub, float x, float y);
     void widgetTimer(Widget& w, int idx);

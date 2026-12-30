@@ -269,7 +269,8 @@ void App::relayout() {
     int navH = st.navSize == L"Small" ? 56 : 68;
     int top = 52, bottom = 100, left = 24, right = 24;
     if (st.navPos == L"Top") top += navH + 8; else if (st.navPos == L"Bottom") bottom = 100; else if (st.navPos == L"Left") left = navH + 24; else right = navH + 24;
-    canvas = homeCanvasRect({ (float)left, (float)top, (float)(W - left - right), (float)(H - top - bottom) });
+    canvas = { (float)(left + 16), (float)(top + 36), (float)(W - left - right - 32), (float)(H - top - bottom - 100) };
+    if (canvas.h < 180) canvas.h = 180;
     if (searchEdit) { RECT r; SetWindowPos(searchEdit, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_HIDEWINDOW); }
     layoutDialogEdits();
     invalidate();
@@ -740,6 +741,15 @@ static int runSmoke(const std::wstring& out) {
     for (auto& h : app.hots) if (h.cmd.find(L":resize:") != std::wstring::npos) resizeHot = true;
     check(resizeHot, "8-direction widget resize handles present");
     app.selectedWidget = -1;
+    if (app.st.home.widgets.size() >= 2) {
+        double sx = app.st.home.widgets[0].x, sy = app.st.home.widgets[0].y;
+        double ox = app.st.home.widgets[1].x, oy = app.st.home.widgets[1].y;
+        app.st.home.widgets[1].x = sx; app.st.home.widgets[1].y = sy;
+        app.setPage(PG_HOME); app.paint();
+        check(app.st.home.widgets[1].x == sx && app.st.home.widgets[1].y == sy, "free placement: no automatic reflow");
+        app.st.home.widgets[1].x = ox; app.st.home.widgets[1].y = oy;
+        app.saveSettingsNow();
+    } else check(true, "free placement: no automatic reflow (few widgets)");
     if (app.st.home.widgets.size() < 12) {
         size_t sb = app.st.home.widgets.size();
         app.addWidgetByKind(L"Shortcuts"); app.setPage(PG_HOME); app.paint();

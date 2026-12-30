@@ -82,7 +82,7 @@ public:
     double memWS = 0, memPriv = 0; int64_t lastMemStat = 0;
     float scroll = 0, scrollTarget = 0, scrollMax = 0;
     int64_t startedAt = 0, lastInput = 0, lastTrim = 0;
-    bool exiting = false; bool trimmed = false;
+    bool exiting = false; bool trimmed = false; bool applyingDisplay = false;
     bool pingWanted = false;
     bool trayAdded = false;
     HICON icon = nullptr;

@@ -11,9 +11,13 @@ static void segmented(P& p, App& a, float x, float y, float w, float h, const st
     float sw = (w - 4) / (float)opts.size();
     for (int i = 0; i < (int)opts.size(); ++i) {
         bool sel = opts[i].first == current; std::wstring cmd = opts[i].second; Rect r{ x + 2 + i * sw, y + 2, sw, h - 4 };
-        if (sel) p.round(r.x, r.y, r.w, r.h, 7, a.dark ? 0xFF3B4C5E : 0xFFF7F0E0, a.dark ? a.th.accent : 0xFFD6C9AE, 1);
+        // Solid accent pill for the active option, so the click has an unmistakable selected state.
+        Gdiplus::ARGB selFill = a.th.accent;                                    // 浅蓝 / 墨棕
+        Gdiplus::ARGB selText = a.dark ? a.th.canvas : 0xFFFFFAF0;              // 高对比反色文字
+        if (sel) p.round(r.x, r.y, r.w, r.h, 7, a.pressed(cmd) ? (a.dark ? 0xFF8FB0D0 : 0xFF665744) : selFill, 0, 0);
+        else if (a.pressed(cmd)) p.round(r.x, r.y, r.w, r.h, 7, a.dark ? 0xFF425365 : a.th.line);
         else if (a.hovered(cmd)) p.round(r.x, r.y, r.w, r.h, 7, a.th.hover);
-        p.text(opts[i].first, r.x, r.y, r.w, r.h, 12.5f, sel ? a.th.text : a.th.muted, 1, sel); a.hot(r, cmd);
+        p.text(opts[i].first, r.x, r.y, r.w, r.h, 12.5f, sel ? selText : a.th.muted, 1, sel); a.hot(r, cmd);
     }
 }
 
@@ -44,10 +48,12 @@ void App::paintSettings(P& p, Rect area) {
             bool sel = (cur == dls[i].id || (cur.empty() && dls[i].primary));
             std::wstring cmd = L"set:display:" + dls[i].id;
             bool hov = hovered(cmd);
-            p.round(r.x, r.y, r.w, r.h, 7, sel ? (dark ? 0xFF3B4C5E : 0xFFF7F0E0) : (hov ? th.hover : th.inset),
-                sel ? (dark ? th.accent : 0xFFD6C9AE) : th.line, 1);
-            p.text(fmt(L"屏幕 %d%s", i + 1, dls[i].primary ? L" · 主屏" : L""), r.x + 6, r.y + 2, r.w - 12, 19, 11.5f, sel ? th.text : th.muted, 1, sel);
-            p.text(fmt(L"%s · %d×%d", dls[i].name.c_str(), dls[i].w, dls[i].h), r.x + 6, r.y + 19, r.w - 12, 14, 9.f, th.muted, 1);
+            Gdiplus::ARGB selFill = th.accent, selText = dark ? th.canvas : 0xFFFFFAF0;
+            Gdiplus::ARGB selSub = dark ? 0xB3FFFFFF : 0xCCEFE6D4;
+            p.round(r.x, r.y, r.w, r.h, 7, sel ? selFill : (pressed(cmd) ? (dark ? 0xFF425365 : th.line) : (hov ? th.hover : th.inset)),
+                sel ? 0 : th.line, 1);
+            p.text(fmt(L"屏幕 %d%s", i + 1, dls[i].primary ? L" · 主屏" : L""), r.x + 6, r.y + 2, r.w - 12, 19, 11.5f, sel ? selText : th.muted, 1, sel);
+            p.text(fmt(L"%d×%d", dls[i].w, dls[i].h), r.x + 6, r.y + 19, r.w - 12, 14, 9.f, sel ? selSub : th.muted, 1);
             hot(r, cmd);
         }
     }

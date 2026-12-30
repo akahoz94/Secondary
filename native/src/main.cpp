@@ -79,7 +79,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_DPICHANGED: {
         app.dpi = (float)HIWORD(wp) / 96.0f; app.relayout();
-        auto* r = (RECT*)lp; SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (!app.applyingDisplay) {
+            auto* r = (RECT*)lp; SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         return 0;
     }
     case WM_TIMER: if (wp == 1) app.onTick(); return 0;
@@ -239,18 +241,29 @@ void App::relayout() {
 }
 
 void App::applyDisplay(const DisplayInfo& d, bool save) {
-    // Keep the current logical size (DIPs), convert to physical pixels at the old DPI, then clamp into the target work area.
-    int pw = (int)lroundf(W * dpi), ph = (int)lroundf(H * dpi);
     int workW = (int)(d.work.right - d.work.left), workH = (int)(d.work.bottom - d.work.top);
     if (workW < 320 || workH < 240) return;
-    pw = (std::min)(pw, workW - 16); ph = (std::min)(ph, workH - 16);
-    int x = d.work.left + (workW - pw) / 2, y = d.work.top + (workH - ph) / 2;
-    SetWindowPos(hwnd, nullptr, x, y, pw, ph, SWP_NOZORDER | SWP_NOACTIVATE);
-    dpi = (float)d.dpi / 96.0f;
+    // A maximized window ignores the size/position in SetWindowPos; restore it first.
+    if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    applyingDisplay = true;
+    float newDpi = (float)d.dpi / 96.0f;
+    // Keep a sane window size (DIPs) even on portrait or very tall monitors, then
+    // convert to physical pixels at the TARGET DPI and clamp into the work area.
+    int cw = (int)lroundf((std::min)((float)W, 1400.f) * newDpi);
+    int ch = (int)lroundf((std::min)((float)H, 960.f) * newDpi);
+    RECT frame{ 0, 0, cw, ch };
+    AdjustWindowRectEx(&frame, WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX, FALSE, 0);
+    int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
+    fw = (std::min)(fw, workW - 16); fh = (std::min)(fh, workH - 16);
+    int x = d.work.left + (workW - fw) / 2, y = d.work.top + (workH - fh) / 2;
+    dpi = newDpi;
+    SetWindowPos(hwnd, HWND_TOP, x, y, fw, fh, SWP_NOACTIVATE);
     RECT rc; GetClientRect(hwnd, &rc);
-    W = (int)lroundf(rc.right / dpi); H = (int)lroundf(rc.bottom / dpi);
-    if (save) { st.displayId = d.id; saveSettingsNow(); toast(L"常驻屏幕：" + d.name); }
+    W = (std::max)(320, (int)lroundf((rc.right - rc.left) / dpi));
+    H = (std::max)(300, (int)lroundf((rc.bottom - rc.top) / dpi));
+    if (save) { st.displayId = d.id; saveSettingsNow(); ShowWindow(hwnd, SW_SHOW); toast(L"常驻屏幕：" + d.name); }
     relayout();
+    applyingDisplay = false;
 }
 
 void App::setPage(PageId p) {
@@ -277,7 +290,10 @@ const Hot* App::hit(float x, float y) const { for (int i = (int)hots.size() - 1;
 
 void App::applyTheme() {
     bool nd = st.theme == L"Dark" || (st.theme == L"System" && systemDark());
-    if (nd == dark) return; dark = nd; th = makeTheme(dark); invalidate();
+    if (nd != dark) { dark = nd; th = makeTheme(dark); }
+    // Always repaint: switching between "System" and the matching explicit mode
+    // does not change the palette, but the segmented selection must still update.
+    invalidate();
 }
 
 void App::onTick() {
@@ -647,6 +663,9 @@ static int runSmoke(const std::wstring& out) {
         const DisplayInfo& other = dls[1].primary ? dls[0] : dls[1];
         app.onClick(L"set:display:" + other.id);
         check(loadSettings().displayId == other.id, "display selection persisted");
+        RECT rc{}; GetClientRect(app.hwnd, &rc);
+        int cw = (int)lroundf((rc.right - rc.left) / app.dpi), ch = (int)lroundf((rc.bottom - rc.top) / app.dpi);
+        check(!IsZoomed(app.hwnd) && cw >= 320 && cw <= 1400 && ch >= 300 && ch <= 960, "display switch keeps sane window size");
         app.onClick(L"set:display:" + (oldDisplay.empty() ? dls[0].id : oldDisplay));
         if (oldDisplay.empty()) { app.st.displayId.clear(); app.saveSettingsNow(); }
     } else check(true, "display selection persisted (single monitor)");

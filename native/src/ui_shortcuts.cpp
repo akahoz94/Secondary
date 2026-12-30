@@ -14,7 +14,10 @@ void App::paintShortcuts(P& p, Rect area) {
     float ty = area.y + 72;
     button(p, Rect{ area.x, ty, 120, 38 }, L"＋ 添加网址", L"sc:addweb", 1, 13.5f);
     button(p, Rect{ area.x + 130, ty, 96, 38 }, L"＋ 添加", L"sc:add", 0, 13.5f);
-    p.text(fmt(L"共 %d 个快捷方式", (int)shortcuts.size()), area.x + 242, ty, 280, 38, 12, th.muted, 0);
+    button(p, Rect{ area.x + 236, ty, 138, 38 }, st.scLayoutHorizontal ? L"分组：横向 ↔" : L"分组：纵向 ↕", L"sc:layout", 0, 13.f);
+    button(p, Rect{ area.x + 384, ty, 104, 38 }, L"导出设置", L"sc:export", 0, 13.f);
+    button(p, Rect{ area.x + 498, ty, 104, 38 }, L"导入设置", L"sc:import", 0, 13.f);
+    p.text(fmt(L"共 %d 个快捷方式", (int)shortcuts.size()), area.x + 616, ty, 280, 38, 12, th.muted, 0);
 
     float listTop = ty + 54; float listH = area.y + area.h - listTop;
     Rect list{ area.x, listTop, area.w, listH };
@@ -32,7 +35,8 @@ void App::paintShortcuts(P& p, Rect area) {
     }
     std::vector<std::wstring> groupOrder; std::map<std::wstring, std::vector<int>> groups;
     for (int i : visible) { auto& g = shortcuts[i].group; if (!groups.count(g)) groupOrder.push_back(g); groups[g].push_back(i); }
-    int cols = (std::max)(2, (int)((area.w + 12) / 244)); float gap = 12; float tw = (area.w - gap * (cols - 1)) / cols, thh = 64;
+    int cols = st.scLayoutHorizontal ? (std::max)(2, (int)((area.w + 12) / 244)) : 1;
+    float gap = 12; float tw = (area.w - gap * (cols - 1)) / cols, thh = 64;
     float totalH = 0;
     for (auto& g : groupOrder) { totalH += 30 + ((int)groups[g].size() + cols - 1) / cols * (thh + gap) + 12; }
     scrollMax = (std::max)(0.f, totalH - listH + 12);

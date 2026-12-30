@@ -102,6 +102,7 @@ Settings loadSettings() {
     s.theme = j.ws(L"Theme", L"System"); s.hotkey = j.ws(L"Hotkey", L"Ctrl+Alt+G");
     s.gameHighSampling = j.boolv(L"GameHighSampling"); s.gameAnim = j.boolv(L"GameAnimation");
     s.navSize = j.ws(L"NavigationSize", L"Small"); s.navPos = j.ws(L"NavigationPosition", L"Bottom"); s.language = j.ws(L"Language", L"Simplified");
+    s.weatherKey = j.ws(L"WeatherApiKey"); s.clockColor = j.ws(L"ClockColor", L"Auto"); s.scLayoutHorizontal = j.ws(L"GroupLayout", L"Horizontal") != L"Vertical";
     const J& h = j.at(L"Home");
     if (h.t == J::Obj) {
         auto& c = s.home;
@@ -120,20 +121,22 @@ bool saveSettings(const Settings& s) {
     j.set(L"NormalSection", J::str(s.normalSection)); j.set(L"Theme", J::str(s.theme)); j.set(L"Hotkey", J::str(s.hotkey));
     j.set(L"GameHighSampling", J::boolean(s.gameHighSampling)); j.set(L"GameAnimation", J::boolean(s.gameAnim));
     J h = J::obj(); auto& c = s.home;
-    h.set(L"ClockStyle", J::str(c.clockStyle)); h.set(L"Size", J::num(c.size)); h.set(L"Color", J::str(L"Auto"));
+    h.set(L"ClockStyle", J::str(c.clockStyle)); h.set(L"Size", J::num(c.size)); h.set(L"Color", J::str(s.clockColor));
     h.set(L"X", J::num(c.x)); h.set(L"Y", J::num(c.y)); h.set(L"Use24Hours", J::boolean(c.use24)); h.set(L"ShowSeconds", J::boolean(c.showSeconds));
     h.set(L"ShowDate", J::boolean(c.showDate)); h.set(L"Background", J::str(c.background)); h.set(L"MediaPath", c.mediaPath.empty() ? J() : J::str(c.mediaPath));
     J ws = J::arr(); for (auto& w : c.widgets) ws.push(widgetToJson(w)); h.set(L"Widgets", ws);
     h.set(L"ClockWidthScale", c.hasCW ? J::num(c.cw) : J()); h.set(L"ClockHeightScale", c.hasCH ? J::num(c.ch) : J());
     j.set(L"Home", h);
     j.set(L"NavigationSize", J::str(s.navSize)); j.set(L"NavigationPosition", J::str(s.navPos)); j.set(L"Language", J::str(s.language));
-    j.set(L"WeatherApiKey", J());
+    j.set(L"GroupLayout", J::str(s.scLayoutHorizontal ? L"Horizontal" : L"Vertical"));
+    j.set(L"WeatherApiKey", s.weatherKey.empty() ? J() : J::str(s.weatherKey));
+    j.set(L"ClockColor", J::str(s.clockColor));
     return writeFileAtomic(joinPath(dataDir(), L"settings.json"), jsonDump(j));
 }
 
-std::vector<Shortcut> loadShortcuts() {
+std::vector<Shortcut> loadShortcutsFrom(const std::wstring& path) {
     std::vector<Shortcut> r; std::string txt;
-    if (!readFile(joinPath(dataDir(), L"shortcuts.json"), txt)) return r;
+    if (!readFile(path, txt)) return r;
     J j = jsonParse(txt); if (j.t != J::Obj) return r;
     for (auto& e : j.at(L"Entries").a) {
         if (e.t != J::Obj) continue; Shortcut s; s.id = e.ws(L"Id"); s.name = e.ws(L"Name"); s.group = e.ws(L"Group", L"日常");
@@ -148,7 +151,8 @@ std::vector<Shortcut> loadShortcuts() {
     }
     return r;
 }
-bool saveShortcuts(const std::vector<Shortcut>& list) {
+std::vector<Shortcut> loadShortcuts() { return loadShortcutsFrom(joinPath(dataDir(), L"shortcuts.json")); }
+bool saveShortcutsTo(const std::wstring& path, const std::vector<Shortcut>& list) {
     J j = J::obj(); j.set(L"Version", J::num(1)); J es = J::arr();
     for (auto& s : list) {
         J e = J::obj(); e.set(L"Id", J::str(s.id)); e.set(L"Name", J::str(s.name)); e.set(L"Group", J::str(s.group)); e.set(L"Icon", J::str(s.icon));
@@ -159,6 +163,7 @@ bool saveShortcuts(const std::vector<Shortcut>& list) {
         }
         e.set(L"Steps", st); e.set(L"ApprovedFingerprint", s.approved.empty() ? J() : J::str(s.approved)); es.push(e);
     }
-    j.set(L"Entries", es); j.set(L"GroupLayout", J::str(L"Vertical")); j.set(L"Pending", J());
-    return writeFileAtomic(joinPath(dataDir(), L"shortcuts.json"), jsonDump(j));
+    j.set(L"Entries", es); j.set(L"GroupLayout", J::str(L"Horizontal")); j.set(L"Pending", J());
+    return writeFileAtomic(path, jsonDump(j));
 }
+bool saveShortcuts(const std::vector<Shortcut>& list) { return saveShortcutsTo(joinPath(dataDir(), L"shortcuts.json"), list); }

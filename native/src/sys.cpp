@@ -308,8 +308,23 @@ static std::wstring codeDesc(int c) {
     case 95: return L"雷阵雨"; case 96: case 99: return L"雷暴伴冰雹"; default: return L"未知";
     }
 }
+static std::wstring g_weatherKey;
+void sysWeatherConfigure(const std::wstring& apiKey) { g_weatherKey = apiKey; }
+
 WeatherData fetchWeather(double lat, double lon) {
     WeatherData w;
+    if (!g_weatherKey.empty()) {
+        wchar_t path[768]; swprintf(path, 768, L"/v7/weather/now?location=%.4f,%.4f&key=%s", lon, lat, g_weatherKey.c_str());
+        std::string body;
+        if (httpGet(L"devapi.qweather.com", path, body)) {
+            const J& now = jsonParse(body).at(L"now");
+            if (now.t == J::Obj) {
+                w.ok = true; w.temp = now.numv(L"temp"); w.feel = now.numv(L"feelsLike");
+                w.hum = now.numv(L"humidity"); w.wind = now.numv(L"windSpeed"); w.desc = now.ws(L"text");
+                return w;
+            }
+        }
+    }
     wchar_t path[512]; swprintf(path, 512, L"/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto", lat, lon);
     std::string body;
     if (!httpGet(L"api.open-meteo.com", path, body)) { w.err = L"无法连接天气服务"; return w; }

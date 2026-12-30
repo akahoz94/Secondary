@@ -36,6 +36,9 @@ struct Settings {
     bool gameHighSampling = false, gameAnim = false;
     HomeCfg home;
     std::wstring navSize = L"Small", navPos = L"Bottom", language = L"Simplified";
+    std::wstring weatherKey;                 // optional QWeather API key
+    std::wstring clockColor = L"Auto";       // Auto or #RRGGBB
+    bool scLayoutHorizontal = true;          // shortcuts group layout
 };
 struct Step { std::wstring kind = L"Open", target, args, wd; int seconds = 1; std::wstring proc, title; };
 struct Shortcut { std::wstring id, name, group = L"日常", icon = L"↗", approved; std::vector<Step> steps; };
@@ -61,3 +64,5 @@ Settings loadSettings();
 bool saveSettings(const Settings& s);
 std::vector<Shortcut> loadShortcuts();
 bool saveShortcuts(const std::vector<Shortcut>& list);
+std::vector<Shortcut> loadShortcutsFrom(const std::wstring& path);
+bool saveShortcutsTo(const std::wstring& path, const std::vector<Shortcut>& list);

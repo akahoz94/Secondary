@@ -6,11 +6,13 @@ static void card(P& p, const Theme& th, float x, float y, float w, float h, cons
     p.text(title, x + 4, y, 300, 22, 13, th.muted, 0, true);
     p.card(x, y + 26, w, h, 16, th);
 }
-static void segmented(P& p, App& a, float x, float y, float w, float h, const std::vector<std::pair<std::wstring, std::wstring>>& opts, const std::wstring& current) {
+// Select by command, not by display label: theme settings are "System"/"Dark"/"Light"
+// while the labels are Chinese, so comparing labels would never highlight anything.
+static void segmented(P& p, App& a, float x, float y, float w, float h, const std::vector<std::pair<std::wstring, std::wstring>>& opts, const std::wstring& currentCmd) {
     p.round(x, y, w, h, 9, a.th.inset, a.th.line, 1);
     float sw = (w - 4) / (float)opts.size();
     for (int i = 0; i < (int)opts.size(); ++i) {
-        bool sel = opts[i].first == current; std::wstring cmd = opts[i].second; Rect r{ x + 2 + i * sw, y + 2, sw, h - 4 };
+        bool sel = opts[i].second == currentCmd; std::wstring cmd = opts[i].second; Rect r{ x + 2 + i * sw, y + 2, sw, h - 4 };
         // Solid accent pill for the active option, so the click has an unmistakable selected state.
         Gdiplus::ARGB selFill = a.th.accent;                                    // 浅蓝 / 墨棕
         Gdiplus::ARGB selText = a.dark ? a.th.canvas : 0xFFFFFAF0;              // 高对比反色文字
@@ -32,20 +34,24 @@ void App::paintSettings(P& p, Rect area) {
     // 外观
     card(p, th, x, y, w, 182, L"外观");
     float ry = y + 40;
-    p.text(L"主题", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"跟随系统", L"set:theme:System" }, { L"深色", L"set:theme:Dark" }, { L"浅色", L"set:theme:Light" } }, st.theme);
-    ry += 40; p.text(L"导航栏大小", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"标准", L"set:navsize:Standard" }, { L"小", L"set:navsize:Small" } }, st.navSize == L"Small" ? L"小" : L"标准");
-    ry += 40; p.text(L"导航栏位置", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"底部", L"set:navpos:Bottom" }, { L"顶部", L"set:navpos:Top" }, { L"左侧", L"set:navpos:Left" }, { L"右侧", L"set:navpos:Right" } },
-        st.navPos == L"Top" ? L"顶部" : st.navPos == L"Left" ? L"左侧" : st.navPos == L"Right" ? L"右侧" : L"底部");
+    p.text(L"主题", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"跟随系统", L"set:theme:System" }, { L"深色", L"set:theme:Dark" }, { L"浅色", L"set:theme:Light" } }, std::wstring(L"set:theme:") + st.theme);
+    ry += 40; p.text(L"导航栏大小", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"标准", L"set:navsize:Standard" }, { L"小", L"set:navsize:Small" } }, st.navSize == L"Small" ? L"set:navsize:Small" : L"set:navsize:Standard");
+    ry += 40; p.text(L"导航栏位置", x + 20, ry, 160, 36, 14, th.text); segmented(p, *this, x + w - 380, ry, 360, 36, { { L"底部", L"set:navpos:Bottom" }, { L"顶部", L"set:navpos:Top" }, { L"左侧", L"set:navpos:Left" }, { L"右侧", L"set:navpos:Right" } }, std::wstring(L"set:navpos:") + st.navPos);
     ry += 40;
     p.text(L"常驻屏幕", x + 20, ry, 140, 36, 14, th.text);
     {
+        Rect wr{ x + w - 464, ry, 76, 36 };
+        bool wsel = !fullscreen;
+        p.round(wr.x, wr.y, wr.w, wr.h, 7, wsel ? th.accent : (hovered(L"set:window") ? th.hover : th.inset), wsel ? 0 : th.line, 1);
+        p.text(L"窗口模式", wr.x, wr.y, wr.w, wr.h, 11.5f, wsel ? (dark ? th.canvas : 0xFFFFFAF0) : th.muted, 1, wsel);
+        hot(wr, L"set:window");
         auto dls = displayList();
         int n = (int)(std::min)(dls.size(), (size_t)4);
         float totalW = 360, gap = 6, bw = n > 0 ? (totalW - gap * (n - 1)) / n : totalW;
         std::wstring cur = st.displayId.empty() ? L"" : st.displayId;
         for (int i = 0; i < n; ++i) {
             Rect r{ x + w - 380 + i * (bw + gap), ry, bw, 36 };
-            bool sel = (cur == dls[i].id || (cur.empty() && dls[i].primary));
+            bool sel = fullscreen && cur == dls[i].id;
             std::wstring cmd = L"set:display:" + dls[i].id;
             bool hov = hovered(cmd);
             Gdiplus::ARGB selFill = th.accent, selText = dark ? th.canvas : 0xFFFFFAF0;
@@ -70,6 +76,26 @@ void App::paintSettings(P& p, Rect area) {
       p.ellipse(on ? sw.x + 33 : sw.x + 11, sw.y + 11, 8, 8, on ? (dark ? 0xFF111B29 : 0xFFFFFAF0) : th.muted);
       hot(Rect{ sw.x - 110, y + 40, 158, 36 }, cmd); (void)hov; }
     y += 26 + 66 + 12;
+
+    // 天气数据源
+    card(p, th, x, y, w, 124, L"天气数据源");
+    p.text(L"默认免密钥、国内直连 Open-Meteo；可选填入和风天气开发版 Key 固定使用国内和风源。",
+        x + 20, y + 38, w - 40, 20, 12, th.muted);
+    p.text(st.weatherKey.empty() ? L"当前：免密钥自动源" : L"当前：和风天气（已配置 Key）",
+        x + 20, y + 62, w - 40, 20, 12, th.text);
+    { Rect r{ x + 20, y + 88, 112, 34 }; std::wstring cmd = L"set:weatherkey";
+      p.round(r.x, r.y, r.w, r.h, 9, hovered(cmd) ? th.hover : th.inset, th.line); p.text(L"设置 Key", r.x, r.y, r.w, r.h, 12, th.text, 1); hot(r, cmd); }
+    if (!st.weatherKey.empty()) {
+        Rect r{ x + 142, y + 88, 112, 34 }; std::wstring cmd = L"set:weatherclear";
+        p.round(r.x, r.y, r.w, r.h, 9, hovered(cmd) ? th.hover : th.inset, th.line); p.text(L"清除 Key", r.x, r.y, r.w, r.h, 12, th.text, 1); hot(r, cmd);
+    }
+    y += 26 + 124 + 12;
+
+    // 硬件传感
+    card(p, th, x, y, w, 92, L"硬件传感");
+    p.text(L"性能页实时读取 CPU / GPU 温度、使用率与硬盘传输速度（PDH / NVML），无需提权、不安装驱动。",
+        x + 20, y + 38, w - 40, 40, 12, th.muted, 0, false, L"Microsoft YaHei UI", true);
+    y += 26 + 92 + 12;
 
     // 语言
     card(p, th, x, y, w, 56, L"语言");

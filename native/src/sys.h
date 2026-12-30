@@ -24,6 +24,7 @@ bool volSetMaster(float v);
 bool volSetMasterMute(bool m);
 bool volSetSessionVolume(unsigned long pid, float v);
 bool volToggleSessionMute(unsigned long pid);
+void sysWeatherConfigure(const std::wstring& apiKey);
 WeatherData fetchWeather(double lat, double lon);
 bool geocode(const std::wstring& city, double& lat, double& lon, std::wstring& name, std::wstring& region, std::wstring& country);
 void runShortcutTarget(const std::wstring& target, const std::wstring& args, const std::wstring& wd);

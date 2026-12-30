@@ -60,13 +60,49 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         auto* mm = (MINMAXINFO*)lp; mm->ptMinTrackSize.x = (LONG)(560 * app.dpi); mm->ptMinTrackSize.y = (LONG)(480 * app.dpi); return 0;
     }
     case WM_NCHITTEST: {
-        if (IsZoomed(hwnd)) return HTCLIENT;
+        if (IsZoomed(hwnd) || app.fullscreen) return HTCLIENT;
         POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) }; ScreenToClient(hwnd, &pt);
         RECT rc; GetClientRect(hwnd, &rc); int b = (int)(7 * app.dpi);
         bool l = pt.x < b, r = pt.x >= rc.right - b, t = pt.y < b, bt = pt.y >= rc.bottom - b;
         if (t && l) return HTTOPLEFT; if (t && r) return HTTOPRIGHT; if (bt && l) return HTBOTTOMLEFT; if (bt && r) return HTBOTTOMRIGHT;
         if (l) return HTLEFT; if (r) return HTRIGHT; if (t) return HTTOP; if (bt) return HTBOTTOM;
         return HTCLIENT;
+    }
+    case WM_SETCURSOR: {
+        const std::wstring& c = app.hoverCmd;
+        size_t p = c.find(L":resize:");
+        if (p != std::wstring::npos) {
+            int e = _wtoi(c.c_str() + p + 8);
+            bool h = (e & 5) != 0, v = (e & 10) != 0;
+            const wchar_t* id = (h && v) ? ((e == 3 || e == 12) ? IDC_SIZENWSE : IDC_SIZENESW)
+                                        : (h ? IDC_SIZEWE : IDC_SIZENS);
+            SetCursor(LoadCursorW(nullptr, id)); return TRUE;
+        }
+        if (c.rfind(L"wdrag:", 0) == 0) { SetCursor(LoadCursorW(nullptr, IDC_SIZEALL)); return TRUE; }
+        break;
+    }
+    case WM_DROPFILES: {
+        // Drag desktop shortcuts, files, folders or URLs onto the window to add them.
+        HDROP hd = (HDROP)wp;
+        UINT n = DragQueryFileW(hd, 0xFFFFFFFF, nullptr, 0);
+        int added = 0;
+        for (UINT i = 0; i < n && i < 40 && (int)app.shortcuts.size() < 200; ++i) {
+            wchar_t buf[MAX_PATH * 2]; DragQueryFileW(hd, i, buf, MAX_PATH * 2);
+            std::wstring p = trim(buf); if (p.empty()) continue;
+            std::wstring lp = lower(p);
+            if (startsWith(lp, L"http://") || startsWith(lp, L"https://")) {
+                app.addWebsite(L"", p, L"日常");
+            } else {
+                auto slash = p.find_last_of(L"\\/");
+                std::wstring nm = slash == std::wstring::npos ? p : p.substr(slash + 1);
+                auto dot = nm.find_last_of(L'.'); if (dot != std::wstring::npos && dot > 0) nm = nm.substr(0, dot);
+                app.addShortcutEntry(nm, p, L"", L"日常");
+            }
+            ++added;
+        }
+        DragFinish(hd);
+        if (added) { app.setPage(PG_SHORTCUTS); app.toast(fmt(L"已添加 %d 个快捷方式", added)); }
+        return 0;
     }
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(hwnd, &ps); app.paint(); EndPaint(hwnd, &ps); return 0; }
@@ -157,11 +193,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_DISPLAYCHANGE: {
         auto dls = displayList();
         if (dls.empty()) return 0;
-        if (!app.st.displayId.empty() && !displayById(dls, app.st.displayId)) { app.st.displayId.clear(); app.saveSettingsNow(); }
+        if (!app.fullscreen) return 0;
         const DisplayInfo* want = displayById(dls, app.st.displayId);
-        const DisplayInfo* cur = displayForWindow(dls, hwnd);
-        if (want && (!cur || cur->id != want->id)) app.applyDisplay(*want, false);
-        else if (!cur) app.applyDisplay(dls[0], false);
+        if (!want) { app.st.displayId.clear(); app.saveSettingsNow(); app.returnToWindow(); app.toast(L"副屏已断开，已返回主屏窗口"); }
+        else app.applyDisplay(*want, false);
         return 0;
     }
     case WM_ENDSESSION: if (wp) app.exiting = true; return 0;
@@ -201,8 +236,9 @@ bool App::init(HINSTANCE hinst) {
     RECT rc; GetClientRect(hwnd, &rc); W = (int)lroundf(rc.right / dpi); H = (int)lroundf(rc.bottom / dpi);
     auto dls = displayList();
     const DisplayInfo* target = displayById(dls, st.displayId);
-    if (!target && !dls.empty()) target = &dls[0]; // saved monitor missing -> primary
-    if (target) applyDisplay(*target, false); else relayout();
+    if (target) applyDisplay(*target, false); else returnToWindow();
+    sysWeatherConfigure(st.weatherKey);
+    DragAcceptFiles(hwnd, TRUE);
     registerTaskbar();
     addTray();
     // hotkey: Ctrl+Alt+G (or parsed from settings)
@@ -219,7 +255,7 @@ bool App::init(HINSTANCE hinst) {
     return true;
 }
 
-void App::shutdown() { mediaBtStop(); sysShutdown(); iconCache.clear(); iconPending.clear(); mediaArt.reset(); if (back) { delete bg; bg = nullptr; delete back; back = nullptr; } }
+void App::shutdown() { mediaBtStop(); sysShutdown(); iconCache.clear(); iconPending.clear(); mediaArt.reset(); bgImage.reset(); bgImagePath.clear(); if (back) { delete bg; bg = nullptr; delete back; back = nullptr; } }
 
 void App::relayout() {
     // (re)create back buffer at physical resolution
@@ -233,35 +269,53 @@ void App::relayout() {
     int navH = st.navSize == L"Small" ? 56 : 68;
     int top = 52, bottom = 100, left = 24, right = 24;
     if (st.navPos == L"Top") top += navH + 8; else if (st.navPos == L"Bottom") bottom = 100; else if (st.navPos == L"Left") left = navH + 24; else right = navH + 24;
-    canvas = { (float)(left + 16), (float)(top + 40), (float)(W - left - right - 32), (float)(H - top - bottom - 40) };
-    if (canvas.h < 200) canvas.h = 200;
+    canvas = homeCanvasRect({ (float)left, (float)top, (float)(W - left - right), (float)(H - top - bottom) });
     if (searchEdit) { RECT r; SetWindowPos(searchEdit, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_HIDEWINDOW); }
     layoutDialogEdits();
     invalidate();
 }
 
 void App::applyDisplay(const DisplayInfo& d, bool save) {
-    int workW = (int)(d.work.right - d.work.left), workH = (int)(d.work.bottom - d.work.top);
-    if (workW < 320 || workH < 240) return;
-    // A maximized window ignores the size/position in SetWindowPos; restore it first.
+    // Select monitor = fullscreen on that display, exactly like the WPF original.
     if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
     applyingDisplay = true;
-    float newDpi = (float)d.dpi / 96.0f;
-    // Keep a sane window size (DIPs) even on portrait or very tall monitors, then
-    // convert to physical pixels at the TARGET DPI and clamp into the work area.
-    int cw = (int)lroundf((std::min)((float)W, 1400.f) * newDpi);
-    int ch = (int)lroundf((std::min)((float)H, 960.f) * newDpi);
-    RECT frame{ 0, 0, cw, ch };
-    AdjustWindowRectEx(&frame, WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX, FALSE, 0);
-    int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
-    fw = (std::min)(fw, workW - 16); fh = (std::min)(fh, workH - 16);
-    int x = d.work.left + (workW - fw) / 2, y = d.work.top + (workH - fh) / 2;
-    dpi = newDpi;
-    SetWindowPos(hwnd, HWND_TOP, x, y, fw, fh, SWP_NOACTIVATE);
+    SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP);
+    int pw = (int)(d.monitor.right - d.monitor.left), ph = (int)(d.monitor.bottom - d.monitor.top);
+    if (pw < 320 || ph < 240) { applyingDisplay = false; return; }
+    dpi = (float)d.dpi / 96.0f;
+    SetWindowPos(hwnd, HWND_TOP, d.monitor.left, d.monitor.top, pw, ph, SWP_FRAMECHANGED | SWP_NOACTIVATE);
     RECT rc; GetClientRect(hwnd, &rc);
     W = (std::max)(320, (int)lroundf((rc.right - rc.left) / dpi));
     H = (std::max)(300, (int)lroundf((rc.bottom - rc.top) / dpi));
-    if (save) { st.displayId = d.id; saveSettingsNow(); ShowWindow(hwnd, SW_SHOW); toast(L"常驻屏幕：" + d.name); }
+    fullscreen = true;
+    if (save) { st.displayId = d.id; saveSettingsNow(); ShowWindow(hwnd, SW_SHOW); toast(L"已在 " + d.name + L" 全屏幕显示 · 按 Esc 返回窗口"); }
+    relayout();
+    applyingDisplay = false;
+}
+
+void App::returnToWindow() {
+    applyingDisplay = true;
+    SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+    auto dls = displayList();
+    const DisplayInfo* primary = nullptr;
+    for (auto& d : dls) if (d.primary) { primary = &d; break; }
+    if (!primary && !dls.empty()) primary = &dls[0];
+    dpi = primary ? (float)primary->dpi / 96.0f : (float)GetDpiForSystem() / 96.0f;
+    int pw = (int)lroundf(1200 * dpi), ph = (int)lroundf(820 * dpi);
+    RECT frame{ 0, 0, pw, ph };
+    AdjustWindowRectEx(&frame, WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX, FALSE, 0);
+    pw = frame.right - frame.left; ph = frame.bottom - frame.top;
+    int x = 0, y = 0;
+    if (primary) {
+        int ww = (int)(primary->work.right - primary->work.left), wh = (int)(primary->work.bottom - primary->work.top);
+        pw = (std::min)(pw, ww - 16); ph = (std::min)(ph, wh - 16);
+        x = primary->work.left + (ww - pw) / 2; y = primary->work.top + (wh - ph) / 2;
+    }
+    SetWindowPos(hwnd, HWND_TOP, x, y, pw, ph, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    RECT rc; GetClientRect(hwnd, &rc);
+    W = (std::max)(320, (int)lroundf((rc.right - rc.left) / dpi));
+    H = (std::max)(300, (int)lroundf((rc.bottom - rc.top) / dpi));
+    fullscreen = false;
     relayout();
     applyingDisplay = false;
 }
@@ -355,6 +409,22 @@ void App::paint() {
     g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf); g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     g.ScaleTransform(dpi, dpi);
     g.Clear(Gdiplus::Color(th.canvas));
+    if (page == PG_HOME && st.home.background == L"Image" && !st.home.mediaPath.empty()) {
+        if (bgImagePath != st.home.mediaPath) {
+            bgImage.reset(); bgImagePath = st.home.mediaPath;
+            auto* img = Gdiplus::Bitmap::FromFile(st.home.mediaPath.c_str());
+            if (img && img->GetLastStatus() == Gdiplus::Ok) bgImage.reset(img); else delete img;
+        }
+        if (bgImage) {
+            float sw = (float)bgImage->GetWidth(), sh = (float)bgImage->GetHeight();
+            if (sw > 0 && sh > 0) {
+                float sc = (std::max)(W / sw, H / sh), dw = sw * sc, dh = sh * sc;
+                g.DrawImage(bgImage.get(), (W - dw) / 2, (H - dh) / 2, dw, dh);
+                Gdiplus::SolidBrush veil{ Gdiplus::Color(th.dark ? 0xA8000000 : 0x66FFF7F0) };
+                g.FillRectangle(&veil, 0.f, 0.f, (float)W, (float)H);
+            }
+        }
+    }
     P p; p.g = &g;
     hots.clear();
     // ambient radial blobs (subtle)
@@ -643,6 +713,42 @@ static int runSmoke(const std::wstring& out) {
     std::wstring oldNav = app.st.navPos;
     app.onClick(L"set:navpos:Left"); check(loadSettings().navPos == L"Left", "nav layout persisted");
     app.onClick(L"set:navpos:" + oldNav); check(loadSettings().navPos == oldNav, "nav layout restored");
+    app.onClick(L"set:theme:Dark"); check(app.st.theme == L"Dark" && loadSettings().theme == L"Dark", "theme Dark selection persists");
+    app.onClick(L"set:theme:Light"); check(app.st.theme == L"Light" && loadSettings().theme == L"Light", "theme Light selection persists");
+    app.onClick(L"set:theme:System"); check(app.st.theme == L"System" && loadSettings().theme == L"System", "theme System selection persists");
+    app.st.theme = oldTheme; app.applyTheme(); app.saveSettingsNow();
+
+    bool oldLayout = app.st.scLayoutHorizontal;
+    app.onClick(L"sc:layout"); check(app.st.scLayoutHorizontal != oldLayout && loadSettings().scLayoutHorizontal == app.st.scLayoutHorizontal, "shortcuts group layout toggles & persists");
+    app.onClick(L"sc:layout");
+    std::wstring expFile = joinPath(dataDir(), L"shortcuts-export-smoke.json");
+    check(saveShortcutsTo(expFile, app.shortcuts) && loadShortcutsFrom(expFile).size() == app.shortcuts.size(), "shortcuts export/import round trip");
+    DeleteFileW(expFile.c_str());
+
+    std::wstring oldKey = app.st.weatherKey, oldColor = app.st.clockColor;
+    app.openDialog(DLG_WEATHERKEY, -1); SetWindowTextW(app.dlg.edits[0], L"SMOKEKEY"); app.dialogAccept();
+    check(app.st.weatherKey == L"SMOKEKEY" && loadSettings().weatherKey == L"SMOKEKEY", "weather key persists");
+    app.onClick(L"set:weatherclear"); check(app.st.weatherKey.empty() && loadSettings().weatherKey.empty(), "weather key clear");
+    app.openDialog(DLG_CLOCKCOLOR, -1); SetWindowTextW(app.dlg.edits[0], L"#AABBCC"); app.dialogAccept();
+    check(app.st.clockColor == L"#AABBCC" && loadSettings().clockColor == L"#AABBCC", "clock color persists");
+    app.st.clockColor = oldColor; app.st.weatherKey = oldKey; sysWeatherConfigure(oldKey); app.saveSettingsNow();
+
+    app.setPage(PG_HOME);
+    if (!app.st.home.widgets.empty()) app.selectedWidget = 0;
+    app.paint();
+    bool resizeHot = false;
+    for (auto& h : app.hots) if (h.cmd.find(L":resize:") != std::wstring::npos) resizeHot = true;
+    check(resizeHot, "8-direction widget resize handles present");
+    app.selectedWidget = -1;
+    if (app.st.home.widgets.size() < 12) {
+        size_t sb = app.st.home.widgets.size();
+        app.addWidgetByKind(L"Shortcuts"); app.setPage(PG_HOME); app.paint();
+        std::wstring pf = L"w:" + std::to_wstring((int)sb) + L":addscfile", pw = L"w:" + std::to_wstring((int)sb) + L":addweb";
+        bool addFile = false, addWeb = false;
+        for (auto& h : app.hots) { if (h.cmd == pf) addFile = true; if (h.cmd == pw) addWeb = true; }
+        check(addFile && addWeb, "shortcuts widget add-file & add-web entries present");
+        app.removeWidget((int)sb);
+    } else check(true, "shortcuts widget add-file entries (widget limit reached)");
 
     app.openDialog(DLG_CONFIRM, 4, L"冒烟测试");
     check(app.dlg.kind == DLG_CONFIRM, "confirm dialog opens");
@@ -663,11 +769,15 @@ static int runSmoke(const std::wstring& out) {
         const DisplayInfo& other = dls[1].primary ? dls[0] : dls[1];
         app.onClick(L"set:display:" + other.id);
         check(loadSettings().displayId == other.id, "display selection persisted");
-        RECT rc{}; GetClientRect(app.hwnd, &rc);
-        int cw = (int)lroundf((rc.right - rc.left) / app.dpi), ch = (int)lroundf((rc.bottom - rc.top) / app.dpi);
-        check(!IsZoomed(app.hwnd) && cw >= 320 && cw <= 1400 && ch >= 300 && ch <= 960, "display switch keeps sane window size");
-        app.onClick(L"set:display:" + (oldDisplay.empty() ? dls[0].id : oldDisplay));
-        if (oldDisplay.empty()) { app.st.displayId.clear(); app.saveSettingsNow(); }
+        RECT wr{}; GetWindowRect(app.hwnd, &wr);
+        check(app.fullscreen && wr.left == other.monitor.left && wr.top == other.monitor.top &&
+            wr.right - wr.left == other.w && wr.bottom - wr.top == other.h, "display switch fills monitor fullscreen");
+        app.onClick(L"set:window");
+        check(!app.fullscreen && loadSettings().displayId.empty(), "Esc/window mode returns to normal window");
+        RECT cr{}; GetClientRect(app.hwnd, &cr);
+        int cw = (int)lroundf((cr.right - cr.left) / app.dpi), ch = (int)lroundf((cr.bottom - cr.top) / app.dpi);
+        check(cw >= 320 && cw <= 1400 && ch >= 300 && ch <= 960, "window mode has sane size");
+        if (!oldDisplay.empty()) app.onClick(L"set:display:" + oldDisplay);
     } else check(true, "display selection persisted (single monitor)");
     check(loadSettings().displayId == oldDisplay, "display selection restored");
 
@@ -687,6 +797,9 @@ static int runSmoke(const std::wstring& out) {
 }
 
 int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR cmdLine, int) {
+    // Per-monitor DPI awareness v2: physical coordinates everywhere, no system DPI
+    // virtualization when the window moves between displays with different scaling.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     Gdiplus::GdiplusStartupInput si; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &si, nullptr);
     std::vector<std::wstring> args = split(cmdLine ? cmdLine : L"", L' ');

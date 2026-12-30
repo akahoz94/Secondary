@@ -21,7 +21,12 @@ LRESULT CALLBACK EditSubclassProc(HWND h, UINT m, WPARAM w, LPARAM l);
 
 struct Hot { Rect r; std::wstring cmd; };
 
-enum DlgKind { DLG_NONE = 0, DLG_WEBSITE, DLG_SHORTCUT, DLG_CONFIRM, DLG_CITY, DLG_NOTE, DLG_TODO, DLG_EVENT };
+// Native widget geometry constants, matching WPF HomeWidget.Configure(..., new Size(320,300)).
+constexpr float WNAT_W = 320.f, WNAT_H = 300.f, WPAD = 24.f;
+constexpr float WMIN_W = 240.f, WMIN_H = 230.f;
+constexpr float WMAX_W = WNAT_W * 3.f + WPAD, WMAX_H = WNAT_H * 3.f + WPAD;
+
+enum DlgKind { DLG_NONE = 0, DLG_WEBSITE, DLG_SHORTCUT, DLG_CONFIRM, DLG_CITY, DLG_NOTE, DLG_TODO, DLG_EVENT, DLG_WEATHERKEY, DLG_CLOCKCOLOR };
 struct DialogState {
     int kind = DLG_NONE;
     std::wstring title, message, accept = L"保存";
@@ -53,7 +58,14 @@ public:
     // home interaction
     int dragWidget = -1, dragMode = 0; float dragOX = 0, dragOY = 0;
     Rect dragRect; double dragStartX = 0, dragStartY = 0, dragStartW = 1, dragStartH = 1;
+    int dragEdges = 0;                 // 0 = move, bitmask 1=Left 2=Top 4=Right 8=Bottom
+    float guideX = -1, guideY = -1;    // active snap guides (canvas-local coordinates)
+    float dragPxX = 0, dragPxY = 0;    // pointer at drag start (canvas-local)
+    Rect dragStartRect;                // widget rect at drag start (canvas-local)
+    double origWX = 0.5, origWY = 0.5, origWS = 1, origHS = 1;
+    bool origHasW = false, origHasH = false;
     int selectedWidget = -1;
+    int dragShortcut = -1; float dragShortcutX = 0, dragShortcutY = 0;
     Rect canvas;                 // home widget canvas rect
     bool addMenuOpen = false;
 
@@ -76,6 +88,7 @@ public:
     // media / bluetooth widget state
     MediaSnapshot media; int64_t mediaStamp = 0;
     std::shared_ptr<Gdiplus::Bitmap> mediaArt; uint64_t mediaArtRev = 0;
+    std::shared_ptr<Gdiplus::Bitmap> bgImage; std::wstring bgImagePath;
     std::vector<BtDevice> btDevices;
     BrightnessInfo brightness; int64_t lastBright = 0;
     bool mediaStarted = false, btStarted = false, mediaWanted = false, btWanted = false;
@@ -83,6 +96,7 @@ public:
     float scroll = 0, scrollTarget = 0, scrollMax = 0;
     int64_t startedAt = 0, lastInput = 0, lastTrim = 0;
     bool exiting = false; bool trimmed = false; bool applyingDisplay = false;
+    bool fullscreen = false;
     bool pingWanted = false;
     bool trayAdded = false;
     HICON icon = nullptr;
@@ -96,7 +110,9 @@ public:
     void shutdown();
     void applyTheme();
     void relayout();
-    void applyDisplay(const DisplayInfo& d, bool save);
+    void applyDisplay(const DisplayInfo& d, bool save);   // fullscreen on d, like the WPF original
+    void returnToWindow();                                // Esc / window mode
+    void normalizeWidgetLayout();                         // one-time migration of legacy overlapping placements
     void setPage(PageId p);
     void invalidate();
     void toast(const std::wstring& msg);
@@ -142,6 +158,7 @@ public:
     bool drawIcon(P& p, const std::wstring& target, const Rect& box, float pad = 0);
 
     // widgets
+    Rect homeCanvasRect(Rect area) const;
     Rect widgetRect(int idx, float& outScale);
     void widgetClick(Widget& w, int idx, const std::wstring& sub, float x, float y);
     void widgetTimer(Widget& w, int idx);
@@ -166,6 +183,9 @@ public:
     void openShortcutMenu(int idx, float sx, float sy);
     void openTrayMenu(float sx, float sy);
     void openHomeCustomMenu(float sx, float sy);
+    void openBackgroundPicker();
+    void exportShortcuts();
+    void importShortcuts();
     void requestWeather(int idx);
     void requestGeocode(int idx, const std::wstring& city);
     void showSearchBox(bool show);

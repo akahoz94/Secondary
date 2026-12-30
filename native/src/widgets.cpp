@@ -128,7 +128,9 @@ void App::paintWidgetKind(P& p, Widget& w, Rect c) {
         Rect add{ x, y + H0 - 30, W0, 28 };
         drawBtn(p, *this, add, L"＋ 添加待办", P_ + L"todoadd");
     } else if (w.kind == L"TimeProgress") {
+        // Mirrors the original WPF widget: date heading, three labelled bars, quiet footer.
         SYSTEMTIME t; GetLocalTime(&t);
+        static const wchar_t* WD[] = { L"星期日", L"星期一", L"星期二", L"星期三", L"星期四", L"星期五", L"星期六" };
         double dayFrac = (t.wHour * 3600.0 + t.wMinute * 60 + t.wSecond) / 86400.0;
         int wd = (t.wDayOfWeek + 6) % 7;
         double weekFrac = (wd + dayFrac) / 7.0;
@@ -136,31 +138,45 @@ void App::paintWidgetKind(P& p, Widget& w, Rect c) {
         double yearFrac = (yday + dayFrac) / (daysInMonth(t.wYear, 2) == 29 ? 366.0 : 365.0);
         struct Row { const wchar_t* name; double v; };
         Row rows[3] = { { L"今日", dayFrac }, { L"本周", weekFrac }, { L"今年", yearFrac } };
-        float rh = (H0 - 8) / 3;
+        p.text(fmt(L"%d月%d日 · %s", t.wMonth, t.wDay, WD[t.wDayOfWeek]), x + 2, y, W0 - 4, 26, 16, th.text, 0, true);
+        float top = y + 32, rh = (H0 - 54) / 3; if (rh < 30) rh = 30;
         for (int i = 0; i < 3; ++i) {
-            float ry = y + i * rh;
-            p.text(rows[i].name, x + 2, ry, 60, 22, 13, th.muted); p.text(fmt(L"%.1f%%", rows[i].v * 100), x + W0 - 82, ry, 80, 22, 13, th.text, 2, true);
-            drawBar(p, x + 2, ry + 26, W0 - 4, 8, (float)rows[i].v, th.accent, th.inset);
+            float ry = top + i * rh;
+            p.text(rows[i].name, x + 2, ry, 80, 20, 12.5f, th.muted, 0);
+            p.text(fmt(L"%.0f%%", rows[i].v * 100), x + W0 - 84, ry, 82, 20, 12.5f, th.text, 2, true);
+            drawBar(p, x + 2, ry + 23, W0 - 4, 6, (float)rows[i].v, th.accent, th.inset);
         }
+        if (H0 > 150) p.text(L"本机时间 · 周一开始 · 每分钟更新", x, y + H0 - 18, W0, 16, 10.5f, th.muted, 1);
     } else if (w.kind == L"Weather") {
         if (!w.hasLoc) {
-            p.text(L"尚未设置城市", x, y, W0, H0 - 40, 13, th.muted, 1);
-            drawBtn(p, *this, Rect{ x + W0 / 2 - 50, y + H0 - 40, 100, 30 }, L"设置城市", P_ + L"city", true);
+            p.text(L"尚未设置城市", x, y, W0, H0 - 44, 14, th.muted, 1);
+            drawBtn(p, *this, Rect{ x + W0 / 2 - 54, y + H0 - 40, 108, 32 }, L"设置城市", P_ + L"city", true);
         } else if (w.wBusy) {
             p.text(L"正在获取天气…", x, y, W0, H0, 13, th.muted, 1);
         } else if (w.wOk) {
-            p.text(w.locName + (w.locRegion.empty() ? L"" : L" · " + w.locRegion), x + 2, y, W0 - 4, 20, 12, th.muted, 0);
-            p.text(fmt(L"%.0f°", w.wTemp), x, y + 14, W0, 52, 40, th.text, 0, true, L"Segoe UI Variable Display");
-            p.text(w.wDesc, x + 2, y + 68, W0, 24, 15, th.accent, 0, true);
-            p.text(fmt(L"体感 %.0f° · 湿度 %.0f%% · 风速 %.0f km/h", w.wFeel, w.wHum, w.wWind), x + 2, y + 94, W0, 20, 12, th.muted, 0);
-            p.text(L"点击可更换城市", x + 2, y + H0 - 18, W0, 16, 10, th.muted, 0);
-            hot(c, P_ + L"city");
+            p.text(w.locName + (w.locRegion.empty() ? L"" : L" · " + w.locRegion), x + 2, y, W0 - 36, 22, 15, th.text, 0, true);
+            Rect gear{ x + W0 - 30, y + 1, 28, 24 };
+            p.round(gear.x, gear.y, gear.w, gear.h, 6, hovered(P_ + L"city") ? th.hover : th.inset);
+            p.text(L"\uE713", gear.x, gear.y, gear.w, gear.h, 12, th.muted, 1, false, L"Segoe Fluent Icons");
+            hot(gear, P_ + L"city");
+            const wchar_t* icon = L"\u2600";
+            if (w.wDesc.find(L"雨") != std::wstring::npos || w.wDesc.find(L"雪") != std::wstring::npos) icon = L"\u2602";
+            else if (w.wDesc.find(L"云") != std::wstring::npos || w.wDesc.find(L"阴") != std::wstring::npos || w.wDesc.find(L"雾") != std::wstring::npos) icon = L"\u2601";
+            float hy = y + 28;
+            p.round(x, hy, 72, 72, 14, th.inset, th.line);
+            p.text(icon, x, hy, 72, 72, 36, th.accent, 1, false, L"Segoe UI Symbol");
+            p.text(fmt(L"%.0f°", w.wTemp), x + 84, hy - 2, W0 - 88, 72, 48, th.text, 0, true, L"Bahnschrift");
+            float dy = hy + 80;
+            p.text(w.wDesc, x + 2, dy, W0 - 4, 22, 15, th.accent, 0, true);
+            p.text(fmt(L"体感 %.0f° · 湿度 %.0f%% · 风速 %.0f km/h", w.wFeel, w.wHum, w.wWind), x + 2, dy + 24, W0 - 4, 18, 11.5f, th.muted, 0);
+            if (H0 > 174) p.text(L"点击天气图标或设置可更换城市", x + 2, y + H0 - 18, W0 - 4, 16, 10.5f, th.muted, 1);
+            hot(Rect{ x, hy, 72, 72 }, P_ + L"city");
         } else {
-            p.text(w.wErr.empty() ? L"天气获取失败" : w.wErr, x, y, W0, H0 - 40, 12, th.muted, 1);
+            p.text(w.wErr.empty() ? L"天气获取失败" : w.wErr, x, y, W0, H0 - 44, 12, th.muted, 1);
             drawBtn(p, *this, Rect{ x + W0 / 2 - 44, y + H0 - 40, 88, 30 }, L"重试", P_ + L"retry");
         }
     } else if (w.kind == L"Shortcuts") {
-        float gridTop = y, gridH = H0 - 34;
+        float gridTop = y, gridH = H0 - 40;
         if (w.shortcutIds.empty()) p.text(L"把常用网址或程序固定到这里", x, y, W0, gridH, 12, th.muted, 1);
         else {
             int cols = W0 >= 300 ? 3 : 2; float gap = 8; float tw = (W0 - gap * (cols - 1)) / cols, thh = (std::min)(64.f, gridH);
@@ -179,19 +195,35 @@ void App::paintWidgetKind(P& p, Widget& w, Rect c) {
                 }
             }
         }
-        Rect add{ x, y + H0 - 28, W0, 26 };
-        drawBtn(p, *this, add, L"＋ 添加网址", P_ + L"addweb");
+        // Mirrors the original WPF widget: add shortcut, add website, manage launchpad.
+        float by = y + H0 - 34, bw = (W0 - 12) / 3;
+        drawBtn(p, *this, Rect{ x, by, bw, 30 }, L"＋ 添加快捷方式", P_ + L"addscfile");
+        drawBtn(p, *this, Rect{ x + bw + 6, by, bw, 30 }, L"＋ 添加网址", P_ + L"addweb");
+        drawBtn(p, *this, Rect{ x + (bw + 6) * 2, by, bw, 30 }, L"管理全部", P_ + L"addsc");
     } else if (w.kind == L"Pomodoro") {
+        // Mirrors the original WPF widget: phase eyebrow, large centered readout,
+        // duration summary, start/skip/reset row and completed count.
         int64_t total = (int64_t)(w.pomoBreak ? w.breakMinutes : w.minutes) * 60;
         int64_t elapsed = w.tAccum + (w.running ? (nowMs() - w.tStart) / 1000 : 0);
         int64_t remain = (std::max)((int64_t)0, total - elapsed);
-        p.text(w.pomoBreak ? L"休息中" : L"专注中", x, y, W0, 20, 12, w.pomoBreak ? th.accent : th.muted, 0);
-        p.text(fmt(L"%02lld:%02lld", (long long)(remain / 60), (long long)(remain % 60)), x, y + 16, W0, 48, 40, th.text, 1, true, L"Bahnschrift");
-        drawBar(p, x + 2, y + 68, W0 - 4, 6, total > 0 ? 1.f - (float)remain / (float)total : 0, w.pomoBreak ? th.accent : th.selected, th.inset);
-        float by = y + H0 - 34;
-        drawBtn(p, *this, Rect{ x, by, (W0 - 8) / 2, 32 }, w.running ? L"暂停" : L"开始", P_ + L"pomo", true);
-        drawBtn(p, *this, Rect{ x + (W0 - 8) / 2 + 8, by, (W0 - 8) / 2, 32 }, L"重置", P_ + L"pomoreset");
-        p.text(fmt(L"已完成 %d 个番茄", w.pomoDone), x, y + 78, W0, 18, 11, th.muted, 0);
+        std::wstring phase = w.pomoBreak ? L"休息中" : L"专注中";
+        float pw = p.tw(phase, 12, true);
+        p.ellipse(x + W0 / 2 - pw / 2 - 10, y + 12, 3.5f, 3.5f, th.accent);
+        p.text(phase, x + W0 / 2 - pw / 2, y + 2, pw + 4, 20, 12, th.accent, 0, true);
+        float numH = std::clamp((H0 - 96) * 0.62f, 38.f, 68.f);
+        float numY = y + 22;
+        p.text(fmt(L"%02lld:%02lld", (long long)(remain / 60), (long long)(remain % 60)), x, numY, W0, numH,
+            (std::min)(48.f, numH * 0.82f), th.text, 1, true, L"Bahnschrift");
+        float barY = numY + numH + 2;
+        drawBar(p, x + 8, barY, W0 - 16, 6, total > 0 ? 1.f - (float)remain / (float)total : 0,
+            w.pomoBreak ? th.accent : th.accent, th.inset);
+        float by = y + H0 - 36;
+        if (H0 > 155) p.text(fmt(L"专注 %d 分钟 · 休息 %d 分钟", w.minutes, w.breakMinutes), x, barY + 12, W0, 18, 11, th.muted, 1);
+        if (H0 > 180) p.text(fmt(L"已完成 %d 个番茄", w.pomoDone), x, by - 20, W0, 18, 11, th.muted, 1);
+        float gap = 6, bw = (W0 - gap * 2) / 3;
+        drawBtn(p, *this, Rect{ x, by, bw, 32 }, w.running ? L"暂停" : L"开始", P_ + L"pomo", true);
+        drawBtn(p, *this, Rect{ x + bw + gap, by, bw, 32 }, L"跳过", P_ + L"pomoskip");
+        drawBtn(p, *this, Rect{ x + (bw + gap) * 2, by, bw, 32 }, L"重置", P_ + L"pomoreset");
     } else if (w.kind == L"VolumeMixer") {
         if (!vol.ok) { p.text(L"无法读取音频设备", x, y, W0, H0, 12, th.muted, 1); }
         else {
@@ -253,17 +285,22 @@ void App::paintWidgetKind(P& p, Widget& w, Rect c) {
         }
         p.text(metrics.ping >= 0 ? fmt(L"延迟 %.0f ms", metrics.ping) : L"延迟 —", x, gy + gh + 8, W0, 18, 12, th.muted, 0);
     } else if (w.kind == L"Counter") {
-        p.text(std::to_wstring(w.count), x, y + 4, W0, H0 - 48, 44, th.text, 1, true, L"Bahnschrift");
-        float bw = (std::min)(64.f, (W0 - 16) / 3), by = y + H0 - 36, bx = x + (W0 - bw * 3 - 16) / 2;
-        drawBtn(p, *this, Rect{ bx, by, bw, 32 }, L"−", P_ + L"cnt:-1"); drawBtn(p, *this, Rect{ bx + bw + 8, by, bw, 32 }, L"归零", P_ + L"cnt:0"); drawBtn(p, *this, Rect{ bx + (bw + 8) * 2, by, bw, 32 }, L"＋", P_ + L"cnt:1", true);
+        p.text(L"记录次数 · 自动保存", x, y, W0, 18, 11.5f, th.muted, 1);
+        p.text(std::to_wstring(w.count), x, y + 20, W0, (std::max)(36.f, H0 - 64), 48, th.text, 1, true, L"Bahnschrift");
+        float bw = (std::min)(84.f, (W0 - 16) / 3), by = y + H0 - 36, bx = x + (W0 - bw * 3 - 16) / 2;
+        drawBtn(p, *this, Rect{ bx, by, bw, 32 }, L"− 1", P_ + L"cnt:-1"); drawBtn(p, *this, Rect{ bx + bw + 8, by, bw, 32 }, L"归零", P_ + L"cnt:0"); drawBtn(p, *this, Rect{ bx + (bw + 8) * 2, by, bw, 32 }, L"＋ 1", P_ + L"cnt:1", true);
+        if (H0 > 170) p.text(L"关闭程序后仍保留数字", x, by - 20, W0, 16, 10.5f, th.muted, 1);
     } else if (w.kind == L"Countdown") {
         int64_t total = (int64_t)w.minutes * 60, elapsed = w.tAccum + (w.running ? (nowMs() - w.tStart) / 1000 : 0);
         int64_t remain = (std::max)((int64_t)0, total - elapsed);
-        p.text(remain == 0 ? L"时间到！" : fmt(L"%02lld:%02lld", (long long)(remain / 60), (long long)(remain % 60)), x, y + 6, W0, H0 - 52, 38, remain == 0 ? th.accent : th.text, 1, true, L"Bahnschrift");
+        p.text(L"专注当下", x, y, W0, 18, 11.5f, th.accent, 1);
+        p.text(remain == 0 ? L"时间到！" : fmt(L"%02lld:%02lld", (long long)(remain / 60), (long long)(remain % 60)), x, y + 20, W0, (std::max)(36.f, H0 - 68), 44, remain == 0 ? th.accent : th.text, 1, true, L"Bahnschrift");
+        p.text(fmt(L"倒计时 %d 分钟", w.minutes), x, y + H0 - 60, W0, 18, 11, th.muted, 1);
         float by = y + H0 - 36; drawBtn(p, *this, Rect{ x, by, (W0 - 8) / 2, 32 }, w.running ? L"暂停" : L"开始", P_ + L"cd", true); drawBtn(p, *this, Rect{ x + (W0 - 8) / 2 + 8, by, (W0 - 8) / 2, 32 }, L"重置", P_ + L"cdreset");
     } else if (w.kind == L"Stopwatch") {
         int64_t ms = w.tAccum + (w.running ? nowMs() - w.tStart : 0);
-        p.text(fmt(L"%02lld:%02lld.%lld", (long long)(ms / 60000), (long long)(ms / 1000 % 60), (long long)(ms / 100 % 10)), x, y + 6, W0, H0 - 52, 36, th.text, 1, true, L"Bahnschrift");
+        p.text(L"记录每一刻", x, y, W0, 18, 11.5f, th.accent, 1);
+        p.text(fmt(L"%02lld:%02lld.%lld", (long long)(ms / 60000), (long long)(ms / 1000 % 60), (long long)(ms / 100 % 10)), x, y + 20, W0, (std::max)(36.f, H0 - 64), 44, th.text, 1, true, L"Bahnschrift");
         float by = y + H0 - 36; drawBtn(p, *this, Rect{ x, by, (W0 - 8) / 2, 32 }, w.running ? L"暂停" : L"开始", P_ + L"sw", true); drawBtn(p, *this, Rect{ x + (W0 - 8) / 2 + 8, by, (W0 - 8) / 2, 32 }, L"重置", P_ + L"swreset");
     } else if (w.kind == L"EventCountdown") {
         int ey = 0, em = 0, ed = 0;
@@ -371,6 +408,7 @@ void App::widgetClick(Widget& w, int idx, const std::wstring& sub, float cx, flo
     if (sub == L"mprev") { mediaCommand(3); return; }
     if (sub == L"cal:-1" || sub == L"cal:1") { if (w.calY == 0) { SYSTEMTIME t; GetLocalTime(&t); w.calY = t.wYear; w.calM = t.wMonth; } w.calM += sub == L"cal:-1" ? -1 : 1; if (w.calM < 1) { w.calM = 12; w.calY--; } if (w.calM > 12) { w.calM = 1; w.calY++; } invalidate(); return; }
     if (sub == L"pomo") { if (!w.running) { w.running = true; w.tStart = nowMs(); } else { w.tAccum += nowMs() - w.tStart; w.running = false; } invalidate(); return; }
+    if (sub == L"pomoskip") { w.pomoBreak = !w.pomoBreak; w.tAccum = 0; if (w.running) w.tStart = nowMs(); invalidate(); return; }
     if (sub == L"pomoreset") { w.running = false; w.tAccum = 0; w.pomoBreak = false; w.pomoDone = 0; invalidate(); return; }
     if (sub == L"cd") { if (!w.running) { w.running = true; w.tStart = nowMs(); } else { w.tAccum += nowMs() - w.tStart; w.running = false; } invalidate(); return; }
     if (sub == L"cdreset") { w.running = false; w.tAccum = 0; invalidate(); return; }
@@ -381,6 +419,7 @@ void App::widgetClick(Widget& w, int idx, const std::wstring& sub, float cx, flo
     if (sub.rfind(L"appmute:", 0) == 0) { unsigned long pid = (unsigned long)_wtoi(sub.c_str() + 8); volToggleSessionMute(pid); vol = volRead(); lastVol = nowMs(); invalidate(); return; }
     if (sub.rfind(L"run:", 0) == 0) { std::wstring sid = sub.substr(4); for (int i = 0; i < (int)shortcuts.size(); ++i) if (shortcuts[i].id == sid) { runShortcut(i); return; } return; }
     if (sub == L"addweb") { openDialog(DLG_WEBSITE, -2, L"日常"); return; }
+    if (sub == L"addscfile") { openDialog(DLG_SHORTCUT, -1, L"日常"); return; }
     if (sub == L"addsc") { setPage(PG_SHORTCUTS); return; }
 }
 

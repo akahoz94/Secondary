@@ -2,13 +2,91 @@
 #include "app.h"
 #include <shellapi.h>
 #include <shlobj.h>
+#include <commdlg.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <cmath>
 #include <thread>
 
-static const wchar_t* KINDS[] = { L"Calendar", L"Note", L"Countdown", L"Stopwatch", L"Todo", L"Counter", L"TimeProgress", L"Media", L"Weather", L"EventCountdown", L"AiUsage", L"Shortcuts", L"Pomodoro", L"BluetoothBattery", L"Network", L"VolumeMixer", L"Brightness" };
-static const wchar_t* KIND_TITLE[] = { L"日历", L"便签", L"倒计时", L"秒表", L"待办清单", L"计数器", L"时间进度", L"媒体", L"天气", L"倒数日", L"AI 用量", L"快捷方式", L"番茄钟", L"蓝牙电量", L"网络", L"音量合成器", L"屏幕亮度" };
-const int KIND_COUNT = 17;
+static const wchar_t* KINDS[] = { L"Calendar", L"Note", L"Countdown", L"Stopwatch", L"Todo", L"Counter", L"TimeProgress", L"Media", L"Weather", L"EventCountdown", L"Shortcuts", L"Pomodoro", L"BluetoothBattery", L"Network", L"VolumeMixer", L"Brightness" };
+static const wchar_t* KIND_TITLE[] = { L"日历", L"便签", L"倒计时", L"秒表", L"待办清单", L"计数器", L"时间进度", L"媒体", L"天气", L"倒数日", L"快捷方式", L"番茄钟", L"蓝牙电量", L"网络", L"音量合成器", L"屏幕亮度" };
+const int KIND_COUNT = 16;
+
+// Port of Secondary.Shared.WidgetGeometry.Resize / Snap (8-direction resize + alignment guides).
+static Rect resizeWidgetBounded(const Rect& s, float dx, float dy, int edges, float cw, float ch) {
+    float l = s.x, r = s.x + s.w, t = s.y, b = s.y + s.h;
+    auto clampf = [](float v, float lo, float hi) { return (std::max)(lo, (std::min)(v, hi)); };
+    if ((edges & 5) == 1) {
+        float largest = (std::min)(r, WMAX_W), smallest = (std::min)(WMIN_W, largest);
+        l = clampf(l + dx, r - largest, r - smallest);
+    } else if ((edges & 5) == 4) {
+        float largest = (std::min)(cw - l, WMAX_W), smallest = (std::min)(WMIN_W, largest);
+        r = clampf(r + dx, l + smallest, l + largest);
+    }
+    if ((edges & 10) == 2) {
+        float largest = (std::min)(b, WMAX_H), smallest = (std::min)(WMIN_H, largest);
+        t = clampf(t + dy, b - largest, b - smallest);
+    } else if ((edges & 10) == 8) {
+        float largest = (std::min)(ch - t, WMAX_H), smallest = (std::min)(WMIN_H, largest);
+        b = clampf(b + dy, t + smallest, t + largest);
+    }
+    return { l, t, (std::max)(0.f, r - l), (std::max)(0.f, b - t) };
+}
+struct SnapCand { float adj, guide; int targetPri, sourcePri; };
+static void snapWidgetRect(Rect& b, int edges, bool moving, const std::vector<Rect>& peers,
+                           float cw, float ch, float& outGX, float& outGY) {
+    outGX = outGY = -1;
+    constexpr float TOL = 8.f;
+    auto axis = [&](bool horiz, float& guideOut) {
+        std::vector<float> sources;
+        float start = horiz ? b.x : b.y, len = horiz ? b.w : b.h, extent = horiz ? cw : ch;
+        int hEdges = horiz ? (edges & 5) : (edges & 10);
+        if (moving) { sources = { start, start + len / 2, start + len }; }
+        else if (hEdges == (horiz ? 1 : 2)) sources = { start };
+        else if (hEdges == (horiz ? 4 : 8)) sources = { start + len };
+        if (sources.empty()) return;
+        SnapCand best{ 0, 0, 99, 99 }; bool found = false;
+        auto consider = [&](float coord, int targetPri) {
+            if (coord < 0 || coord > extent) return;
+            for (int i = 0; i < (int)sources.size(); ++i) {
+                float adj = coord - sources[i];
+                if (std::fabs(adj) > TOL) continue;
+                bool allowed;
+                if (moving) allowed = (horiz ? b.x + adj >= 0 && b.x + b.w + adj <= cw : b.y + adj >= 0 && b.y + b.h + adj <= ch);
+                else {
+                    if (horiz) {
+                        if (hEdges == 1 && !(b.x + adj < b.x + b.w)) continue;
+                        if (hEdges == 4 && !(b.x + b.w + adj > b.x)) continue;
+                    } else {
+                        if (hEdges == 2 && !(b.y + adj < b.y + b.h)) continue;
+                        if (hEdges == 8 && !(b.y + b.h + adj > b.y)) continue;
+                    }
+                    Rect res = resizeWidgetBounded(b, horiz ? adj : 0, horiz ? 0 : adj, edges, cw, ch);
+                    float actual = horiz ? (hEdges == 1 ? res.x : res.x + res.w) : (hEdges == 2 ? res.y : res.y + res.h);
+                    allowed = std::fabs(actual - coord) < 1e-3f;
+                }
+                if (!allowed) continue;
+                SnapCand c{ adj, coord, targetPri, i };
+                bool better = !found || std::fabs(c.adj) < std::fabs(best.adj) - 1e-4f ||
+                    (std::fabs(std::fabs(c.adj) - std::fabs(best.adj)) <= 1e-4f &&
+                     (c.targetPri < best.targetPri || (c.targetPri == best.targetPri &&
+                      (c.guide < best.guide || (c.guide == best.guide && c.sourcePri < best.sourcePri)))));
+                if (better) { best = c; found = true; }
+            }
+        };
+        consider(0, 0); consider(extent / 2, 0); consider(extent, 0);
+        for (auto& pr : peers) {
+            float ps = horiz ? pr.x : pr.y, pl = horiz ? pr.w : pr.h;
+            consider(ps, 1); consider(ps + pl / 2, 1); consider(ps + pl, 1);
+        }
+        if (!found) return;
+        guideOut = best.guide;
+        if (moving) { if (horiz) { b.x += best.adj; } else { b.y += best.adj; } }
+        else if (hEdges == (horiz ? 1 : 2)) { if (horiz) b.x += best.adj; else b.y += best.adj; }
+        else if (hEdges == (horiz ? 4 : 8)) { if (horiz) b.w += best.adj; else b.h += best.adj; }
+    };
+    axis(true, outGX); axis(false, outGY);
+}
 
 static HFONT g_editFont = nullptr;
 static HFONT editFont() {
@@ -17,7 +95,11 @@ static HFONT editFont() {
 }
 
 static int rowCount(int kind) {
-    switch (kind) { case DLG_WEBSITE: return 3; case DLG_SHORTCUT: return 4; case DLG_CITY: case DLG_TODO: return 1; case DLG_NOTE: return 1; case DLG_EVENT: return 2; default: return 0; }
+    switch (kind) {
+    case DLG_WEBSITE: return 3; case DLG_SHORTCUT: return 4;
+    case DLG_CITY: case DLG_TODO: case DLG_NOTE: case DLG_WEATHERKEY: case DLG_CLOCKCOLOR: return 1;
+    case DLG_EVENT: return 2; default: return 0;
+    }
 }
 static const wchar_t* rowLabel(int kind, int i) {
     if (kind == DLG_WEBSITE) { static const wchar_t* l[] = { L"名称（留空取域名）", L"网址", L"分组" }; return l[i]; }
@@ -26,6 +108,8 @@ static const wchar_t* rowLabel(int kind, int i) {
     if (kind == DLG_TODO) return L"待办内容（最多 120 字）";
     if (kind == DLG_NOTE) return L"便签内容（Ctrl+Enter 保存）";
     if (kind == DLG_EVENT) { static const wchar_t* l[] = { L"事件名称", L"日期（YYYY-MM-DD）" }; return l[i]; }
+    if (kind == DLG_WEATHERKEY) return L"和风天气开发版 Key（留空则使用免密钥 Open-Meteo）";
+    if (kind == DLG_CLOCKCOLOR) return L"时钟颜色：Auto 或 #RRGGBB";
     return L"";
 }
 static Rect dialogEditRect(int kind, int i, const Rect& b) {
@@ -48,7 +132,16 @@ void App::openDialog(int kind, int arg, const std::wstring& arg2) {
     dlg.field[0].clear(); dlg.field[1].clear(); dlg.field[2].clear(); dlg.field[3].clear();
     dlg.accept = kind == DLG_CONFIRM ? L"确认" : L"保存";
     if (kind == DLG_WEBSITE) { dlg.title = L"添加网址"; dlg.field[2] = arg2.empty() ? L"日常" : arg2; }
-    else if (kind == DLG_SHORTCUT) { dlg.title = L"添加快捷方式"; dlg.field[3] = arg2.empty() ? L"日常" : arg2; }
+    else if (kind == DLG_SHORTCUT) {
+        dlg.title = arg >= 0 ? L"编辑快捷方式" : L"添加快捷方式";
+        if (arg >= 0 && arg < (int)shortcuts.size()) {
+            auto& s = shortcuts[arg]; dlg.field[0] = s.name;
+            if (!s.steps.empty()) { dlg.field[1] = s.steps[0].target; dlg.field[2] = s.steps[0].args; }
+            dlg.field[3] = s.group;
+        } else dlg.field[3] = arg2.empty() ? L"日常" : arg2;
+    }
+    else if (kind == DLG_WEATHERKEY) { dlg.title = L"天气数据源"; dlg.field[0] = st.weatherKey; }
+    else if (kind == DLG_CLOCKCOLOR) { dlg.title = L"时钟颜色"; dlg.field[0] = st.clockColor; }
     else if (kind == DLG_CONFIRM) { dlg.title = L"请确认"; dlg.message = arg2; }
     else if (kind == DLG_CITY) { dlg.title = L"设置城市"; if (arg >= 0 && arg < (int)st.home.widgets.size()) dlg.field[0] = st.home.widgets[arg].city; }
     else if (kind == DLG_NOTE) { dlg.title = L"编辑便签"; if (arg >= 0 && arg < (int)st.home.widgets.size()) dlg.field[0] = st.home.widgets[arg].text; }
@@ -222,7 +315,29 @@ void App::dialogAccept() {
         } else if (isScheme(target)) { dlg.error = L"只支持程序、文件、文件夹或 http/https 网址"; invalidate(); return; }
         else { if (name.empty()) name = baseName(target); }
         if (group.empty()) group = L"日常";
+        int idx = dlg.arg;
+        if (idx >= 0 && idx < (int)shortcuts.size()) {
+            auto& s = shortcuts[idx]; s.name = name; s.group = group;
+            if (s.steps.empty()) s.steps.push_back({});
+            s.steps[0].kind = L"Open"; s.steps[0].target = target; s.steps[0].args = args;
+            saveShortcutsNow(); closeDialog(); toast(L"已保存快捷方式：" + name); return;
+        }
         addShortcutEntry(name, target, args, group); closeDialog(); toast(L"已添加快捷方式：" + name); return;
+    }
+    if (dlg.kind == DLG_WEATHERKEY) {
+        st.weatherKey = trim(fld(0)); sysWeatherConfigure(st.weatherKey); saveSettingsNow();
+        closeDialog(); toast(st.weatherKey.empty() ? L"已切回免密钥天气源" : L"已应用和风天气 Key"); return;
+    }
+    if (dlg.kind == DLG_CLOCKCOLOR) {
+        std::wstring c = trim(fld(0));
+        if (c.empty()) c = L"Auto";
+        if (c != L"Auto" && c != L"auto") {
+            if (c[0] == L'#') c = c.substr(1);
+            if (c.size() != 6) { dlg.error = L"请输入 6 位十六进制颜色，或 Auto"; invalidate(); return; }
+            for (wchar_t ch : c) if (!iswxdigit(ch)) { dlg.error = L"颜色格式不正确"; invalidate(); return; }
+            c = L"#" + c;
+        } else c = L"Auto";
+        st.clockColor = c; saveSettingsNow(); closeDialog(); toast(L"已更新时钟颜色"); return;
     }
     if (dlg.kind == DLG_CONFIRM) {
         int action = dlg.arg, idx = _wtoi(dlg.arg2.c_str());
@@ -230,6 +345,13 @@ void App::dialogAccept() {
         if (action == 1 && idx >= 0 && idx < (int)shortcuts.size()) { std::wstring n = shortcuts[idx].name; shortcuts.erase(shortcuts.begin() + idx); saveShortcutsNow(); toast(L"已删除：" + n); }
         else if (action == 3 && idx >= 0 && idx < (int)st.home.widgets.size()) removeWidget(idx);
         else if (action == 4) { exiting = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+        else if (action == 5) { st.weatherKey.clear(); sysWeatherConfigure(L""); saveSettingsNow(); toast(L"已清除和风天气 Key"); }
+        else if (action == 6) {
+            st.home.clockStyle = L"Digital"; st.home.size = 1; st.home.x = 0; st.home.y = .0184;
+            st.home.use24 = true; st.home.showSeconds = true; st.home.showDate = true;
+            st.home.background = L"Static"; st.home.mediaPath.clear(); st.clockColor = L"Auto";
+            saveSettingsNow(); relayout(); toast(L"已恢复首页默认外观");
+        }
         return;
     }
     if (dlg.kind == DLG_CITY) {
@@ -323,7 +445,7 @@ void App::showSearchBox(bool show) {
 void App::openAddWidgetMenu(float sx, float sy) {
     if (st.home.widgets.size() >= 12) { toast(L"最多添加 12 个组件"); return; }
     HMENU m = CreatePopupMenu();
-    for (int i = 0; i < KIND_COUNT; ++i) { std::wstring label = std::wstring(KIND_TITLE[i]) + L"  ·  " + (i == 0 ? L"查看日期与月份" : i == 1 ? L"随手记下想法" : i == 2 ? L"专注倒计时" : i == 3 ? L"记录经过时间" : i == 4 ? L"添加、勾选完成" : i == 5 ? L"加减计数" : i == 6 ? L"今日/本周/今年进度" : i == 7 ? L"正在播放的内容" : i == 8 ? L"输入城市查看天气" : i == 9 ? L"纪念日倒数" : i == 10 ? L"Claude 与 Codex 额度" : i == 11 ? L"固定常用快捷方式" : i == 12 ? L"专注 + 休息循环" : i == 13 ? L"蓝牙设备电量" : i == 14 ? L"网速、延迟" : L"单独调节每个应用音量"); AppendMenuW(m, MF_STRING, 100 + i, label.c_str()); }
+    for (int i = 0; i < KIND_COUNT; ++i) { std::wstring label = std::wstring(KIND_TITLE[i]) + L"  ·  " + (i == 0 ? L"查看日期与月份" : i == 1 ? L"随手记下想法" : i == 2 ? L"专注倒计时" : i == 3 ? L"记录经过时间" : i == 4 ? L"添加、勾选完成" : i == 5 ? L"加减计数" : i == 6 ? L"今日/本周/今年进度" : i == 7 ? L"正在播放的内容" : i == 8 ? L"输入城市查看天气" : i == 9 ? L"纪念日倒数" : i == 10 ? L"固定常用快捷方式" : i == 11 ? L"专注 + 休息循环" : i == 12 ? L"蓝牙设备电量" : i == 13 ? L"网速、Wi-Fi 与延迟" : i == 14 ? L"单独调节每个应用音量" : L"读取与调节屏幕亮度"); AppendMenuW(m, MF_STRING, 100 + i, label.c_str()); }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, fmt(L"已添加 %d / 12", (int)st.home.widgets.size()).c_str());
     int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, (int)sx, (int)sy, 0, hwnd, nullptr); DestroyMenu(m);
@@ -335,13 +457,56 @@ void App::openHomeCustomMenu(float sx, float sy) {
     AppendMenuW(m, MF_STRING | (st.home.showSeconds ? MF_CHECKED : 0), 502, L"显示秒");
     AppendMenuW(m, MF_STRING | (st.home.showDate ? MF_CHECKED : 0), 503, L"显示日期");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Digital" ? MF_CHECKED : 0), 504, L"时钟样式：数字");
-    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Flip" ? MF_CHECKED : 0), 505, L"时钟样式：翻页");
-    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Analog" ? MF_CHECKED : 0), 506, L"时钟样式：指针");
+    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Digital" ? MF_CHECKED : 0), 504, L"时钟样式：简洁数字");
+    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Flip" ? MF_CHECKED : 0), 505, L"时钟样式：翻页时钟");
+    AppendMenuW(m, MF_STRING | (st.home.clockStyle == L"Analog" ? MF_CHECKED : 0), 506, L"时钟样式：指针时钟");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    HMENU sz = CreatePopupMenu();
+    const double sizes[] = { .75, 1, 1.25, 1.5, 2 };
+    for (int i = 0; i < 5; ++i)
+        AppendMenuW(sz, MF_STRING | (std::fabs(st.home.size - sizes[i]) < .01 ? MF_CHECKED : 0), 510 + i, fmt(L"%d%%", (int)(sizes[i] * 100)).c_str());
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sz, L"时钟大小");
+    HMENU pos = CreatePopupMenu();
+    AppendMenuW(pos, MF_STRING | (st.home.x < .34 ? MF_CHECKED : 0), 520, L"水平：靠左");
+    AppendMenuW(pos, MF_STRING | (st.home.x >= .34 && st.home.x <= .66 ? MF_CHECKED : 0), 521, L"水平：居中");
+    AppendMenuW(pos, MF_STRING | (st.home.x > .66 ? MF_CHECKED : 0), 522, L"水平：靠右");
+    AppendMenuW(pos, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(pos, MF_STRING | (st.home.y < .34 ? MF_CHECKED : 0), 530, L"垂直：靠上");
+    AppendMenuW(pos, MF_STRING | (st.home.y >= .34 && st.home.y <= .66 ? MF_CHECKED : 0), 531, L"垂直：居中");
+    AppendMenuW(pos, MF_STRING | (st.home.y > .66 ? MF_CHECKED : 0), 532, L"垂直：靠下");
+    AppendMenuW(pos, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(pos, MF_STRING, 540, L"位置归中");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)pos, L"时钟位置");
+    AppendMenuW(m, MF_STRING, 541, L"时钟颜色…");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    HMENU bg = CreatePopupMenu();
+    AppendMenuW(bg, MF_STRING | (st.home.background == L"Static" ? MF_CHECKED : 0), 542, L"静态 · 跟随主题");
+    AppendMenuW(bg, MF_STRING | (st.home.background == L"Image" ? MF_CHECKED : 0), 543, L"本机图片…");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)bg, L"首页背景");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 544, L"恢复首页默认");
     int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, (int)sx, (int)sy, 0, hwnd, nullptr); DestroyMenu(m);
-    if (r == 501) st.home.use24 = !st.home.use24; else if (r == 502) st.home.showSeconds = !st.home.showSeconds; else if (r == 503) st.home.showDate = !st.home.showDate;
-    else if (r == 504) st.home.clockStyle = L"Digital"; else if (r == 505) st.home.clockStyle = L"Flip"; else if (r == 506) st.home.clockStyle = L"Analog";
-    if (r >= 501 && r <= 506) { saveSettingsNow(); invalidate(); }
+    if (r >= 501 && r <= 544) {
+        if (r == 501) st.home.use24 = !st.home.use24;
+        else if (r == 502) st.home.showSeconds = !st.home.showSeconds;
+        else if (r == 503) st.home.showDate = !st.home.showDate;
+        else if (r == 504) st.home.clockStyle = L"Digital";
+        else if (r == 505) st.home.clockStyle = L"Flip";
+        else if (r == 506) st.home.clockStyle = L"Analog";
+        else if (r >= 510 && r < 515) st.home.size = sizes[r - 510];
+        else if (r == 520) st.home.x = 0;
+        else if (r == 521) st.home.x = .5;
+        else if (r == 522) st.home.x = 1;
+        else if (r == 530) st.home.y = 0;
+        else if (r == 531) st.home.y = .5;
+        else if (r == 532) st.home.y = 1;
+        else if (r == 540) { st.home.x = .5; st.home.y = .5; }
+        else if (r == 541) { openDialog(DLG_CLOCKCOLOR, -1); return; }
+        else if (r == 542) { st.home.background = L"Static"; st.home.mediaPath.clear(); }
+        else if (r == 543) { st.home.background = L"Image"; openBackgroundPicker(); return; }
+        else if (r == 544) { openDialog(DLG_CONFIRM, 6, L"恢复首页时钟与背景默认设置？组件布局与数据会保留。"); return; }
+        saveSettingsNow(); invalidate();
+    }
 }
 void App::openWidgetMenu(int idx, float sx, float sy) {
     if (idx < 0 || idx >= (int)st.home.widgets.size()) return;
@@ -372,11 +537,13 @@ void App::openWidgetMenu(int idx, float sx, float sy) {
 void App::openShortcutMenu(int idx, float sx, float sy) {
     if (idx < 0 || idx >= (int)shortcuts.size()) return;
     HMENU m = CreatePopupMenu(); int base = 300 + idx * 10;
-    AppendMenuW(m, MF_STRING, base + 1, L"运行"); AppendMenuW(m, MF_STRING, base + 2, L"删除…");
+    AppendMenuW(m, MF_STRING, base + 1, L"运行");
+    AppendMenuW(m, MF_STRING, base + 3, L"编辑…");
+    AppendMenuW(m, MF_STRING, base + 2, L"删除…");
     int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, (int)sx, (int)sy, 0, hwnd, nullptr); DestroyMenu(m);
     if (r == base + 1) runShortcut(idx);
-    else if (r == base + 2) openDialog(DLG_CONFIRM, 1, L"删除快捷方式「" + shortcuts[idx].name + L"」？");
-    if (r == base + 2) dlg.arg2 = std::to_wstring(idx);
+    else if (r == base + 3) openDialog(DLG_SHORTCUT, idx);
+    else if (r == base + 2) { openDialog(DLG_CONFIRM, 1, L"删除快捷方式「" + shortcuts[idx].name + L"」？"); dlg.arg2 = std::to_wstring(idx); }
 }
 void App::openTrayMenu(float sx, float sy) {
     HMENU m = CreatePopupMenu();
@@ -390,7 +557,8 @@ void App::openTrayMenu(float sx, float sy) {
         std::wstring label = fmt(L"屏幕 %d：%s%s", i + 1, dls[i].name.c_str(), dls[i].primary ? L"（主屏）" : L"");
         AppendMenuW(sub, MF_STRING | (checked ? MF_CHECKED : 0), 500 + i, label.c_str());
     }
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, L"选择显示器");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, L"选择显示器（全屏）");
+    AppendMenuW(m, MF_STRING | (fullscreen ? 0 : MF_CHECKED), 405, L"窗口模式");
     AppendMenuW(m, MF_STRING | (startupEnabled() ? MF_CHECKED : 0), 402, L"开机启动");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, 403, L"退出 Secondary");
@@ -400,8 +568,9 @@ void App::openTrayMenu(float sx, float sy) {
     if (r == 401) { ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); invalidate(); }
     else if (r == 404) { ShowWindow(hwnd, SW_HIDE); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); }
     else if (r >= 500 && r < 500 + (int)dls.size()) onClick(L"set:display:" + dls[r - 500].id);
-    else if (402) setStartup(!startupEnabled());
-    else if (403) { exiting = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+    else if (r == 405) { st.displayId.clear(); saveSettingsNow(); returnToWindow(); toast(L"已返回一般窗口"); }
+    else if (r == 402) setStartup(!startupEnabled());
+    else if (r == 403) { exiting = true; PostMessageW(hwnd, WM_CLOSE, 0, 0); }
 }
 
 void App::onCommand(int id) {
@@ -452,6 +621,23 @@ bool App::button(P& p, const Rect& r, const std::wstring& label, const std::wstr
 void App::mouseMove(float x, float y) {
     activeX = x; activeY = y;
     if (mouseDown) {
+        if (dragShortcut >= 0) {
+            if (std::fabs(x - dragShortcutX) + std::fabs(y - dragShortcutY) > 8) {
+                const Hot* t = hit(x, y);
+                if (t && t->cmd.rfind(L"sctile:", 0) == 0) {
+                    int to = _wtoi(t->cmd.c_str() + 7);
+                    if (to >= 0 && to < (int)shortcuts.size() && to != dragShortcut) {
+                        Shortcut item = shortcuts[dragShortcut];
+                        item.group = shortcuts[to].group;
+                        shortcuts.erase(shortcuts.begin() + dragShortcut);
+                        int ins = to > dragShortcut ? to - 1 : to;
+                        shortcuts.insert(shortcuts.begin() + ins, item);
+                        dragShortcut = ins; saveSettingsNow(); invalidate();
+                    }
+                }
+            }
+            return;
+        }
         if (activeCmd.rfind(L"vol:", 0) == 0) {
             float t = (x - activeRect.x) / (activeRect.w > 1 ? activeRect.w : 1); t = std::clamp(t, 0.f, 1.f);
             if (activeCmd == L"vol:master") volSetMaster(t);
@@ -460,15 +646,28 @@ void App::mouseMove(float x, float y) {
         }
         if (dragWidget >= 0 && dragWidget < (int)st.home.widgets.size()) {
             auto& w = st.home.widgets[dragWidget];
+            float dx = (x - canvas.x) - dragPxX, dy = (y - canvas.y) - dragPxY;
+            Rect b = dragStartRect;
             if (dragMode == 1) {
-                float W0 = (float)dragRect.w, H0 = (float)dragRect.h;
-                float nx = x - dragOX, ny = y - dragOY;
-                float travelX = canvas.w - W0, travelY = canvas.h - H0;
-                w.x = travelX > 1 ? std::clamp(nx / travelX, 0.f, 1.f) : 0; w.y = travelY > 1 ? std::clamp(ny / travelY, 0.f, 1.f) : 0;
-            } else if (dragMode == 2) {
-                float nw = std::clamp(dragRect.w + (x - dragOX), 120.f, (std::max)(120.f, canvas.w - dragRect.x));
-                float nh = std::clamp(dragRect.h + (y - dragOY), 110.f, (std::max)(110.f, canvas.h - dragRect.y));
-                w.hasW = true; w.hasH = true; w.wscale = (nw - 24) / 320.0; w.hscale = (nh - 24) / 300.0;
+                b.x = std::clamp(b.x + dx, 0.f, (std::max)(0.f, canvas.w - b.w));
+                b.y = std::clamp(b.y + dy, 0.f, (std::max)(0.f, canvas.h - b.h));
+            } else {
+                b = resizeWidgetBounded(dragStartRect, dx, dy, dragEdges, canvas.w, canvas.h);
+            }
+            std::vector<Rect> peers;
+            for (int i = 0; i < (int)st.home.widgets.size(); ++i) if (i != dragWidget) {
+                float s; Rect r = widgetRect(i, s);
+                peers.push_back({ r.x - canvas.x, r.y - canvas.y, r.w, r.h });
+            }
+            guideX = guideY = -1;
+            if (!(GetKeyState(VK_MENU) & 0x8000))
+                snapWidgetRect(b, dragMode == 1 ? 0 : dragEdges, dragMode == 1, peers, canvas.w, canvas.h, guideX, guideY);
+            float travelX = canvas.w - b.w, travelY = canvas.h - b.h;
+            w.x = travelX > 1 ? b.x / travelX : 0;
+            w.y = travelY > 1 ? b.y / travelY : 0;
+            if (dragMode == 2) {
+                if (dragEdges & 5) { w.hasW = true; w.wscale = std::clamp((b.w - WPAD) / WNAT_W, 0.3f, 3.0f); }
+                if (dragEdges & 10) { w.hasH = true; w.hscale = std::clamp((b.h - WPAD) / WNAT_H, 0.3f, 3.0f); }
             }
             invalidate(); return;
         }
@@ -481,10 +680,17 @@ void App::mouseDownAt(float x, float y, int button) {
     activeX = x; activeY = y;
     const Hot* h = hit(x, y);
     if (button == 2) {
-        // right click: widget / shortcut menus
+        // right click: widget / shortcut menus (hit returns the last registered hotspot)
         if (h) {
-            if (h->cmd.rfind(L"wframe:", 0) == 0) { int idx = _wtoi(h->cmd.c_str() + 7); POINT pt; GetCursorPos(&pt); openWidgetMenu(idx, (float)pt.x, (float)pt.y); return; }
-            if (h->cmd.rfind(L"sctile:", 0) == 0) { int idx = _wtoi(h->cmd.c_str() + 7); POINT pt; GetCursorPos(&pt); openShortcutMenu(idx, (float)pt.x, (float)pt.y); return; }
+            const std::wstring& c = h->cmd;
+            if (c.rfind(L"wframe:", 0) == 0 || c.rfind(L"wdrag:", 0) == 0) {
+                int idx = _wtoi(c.c_str() + (c.rfind(L"wdrag:", 0) == 0 ? 6 : 7));
+                POINT pt; GetCursorPos(&pt); openWidgetMenu(idx, (float)pt.x, (float)pt.y); return;
+            }
+            if (c.rfind(L"sctile:", 0) == 0 || c.rfind(L"sc:run:", 0) == 0) {
+                int idx = _wtoi(c.c_str() + 7);
+                POINT pt; GetCursorPos(&pt); openShortcutMenu(idx, (float)pt.x, (float)pt.y); return;
+            }
         }
         return;
     }
@@ -502,10 +708,31 @@ void App::mouseDownAt(float x, float y, int button) {
         vol = volRead(); lastVol = nowMs();
     } else if (activeCmd.rfind(L"wdrag:", 0) == 0) {
         int idx = _wtoi(activeCmd.c_str() + 6);
-        if (idx >= 0 && idx < (int)st.home.widgets.size()) { dragWidget = idx; dragMode = 1; float s = 1; dragRect = widgetRect(idx, s); dragOX = x - dragRect.x; dragOY = y - dragRect.y; selectedWidget = idx; }
-    } else if (activeCmd.rfind(L"wresize:", 0) == 0) {
-        int idx = _wtoi(activeCmd.c_str() + 8);
-        if (idx >= 0 && idx < (int)st.home.widgets.size()) { dragWidget = idx; dragMode = 2; float s = 1; dragRect = widgetRect(idx, s); dragOX = x; dragOY = y; selectedWidget = idx; }
+        if (idx >= 0 && idx < (int)st.home.widgets.size()) {
+            dragWidget = idx; dragMode = 1; dragEdges = 0;
+            float s; Rect f = widgetRect(idx, s);
+            dragStartRect = { f.x - canvas.x, f.y - canvas.y, f.w, f.h };
+            dragPxX = x - canvas.x; dragPxY = y - canvas.y;
+            auto& ow = st.home.widgets[idx];
+            origWX = ow.x; origWY = ow.y; origWS = ow.wscale; origHS = ow.hscale; origHasW = ow.hasW; origHasH = ow.hasH;
+            selectedWidget = idx; guideX = guideY = -1;
+        }
+    } else if (activeCmd.rfind(L"w:", 0) == 0) {
+        size_t p1 = activeCmd.find(':', 2);
+        std::wstring sub = p1 == std::wstring::npos ? L"" : activeCmd.substr(p1 + 1);
+        int idx = p1 == std::wstring::npos ? -1 : _wtoi(activeCmd.substr(2, p1 - 2).c_str());
+        int edges = sub.rfind(L"resize:", 0) == 0 ? _wtoi(sub.c_str() + 7) : 0;
+        if (idx >= 0 && idx < (int)st.home.widgets.size() && edges) {
+            dragWidget = idx; dragMode = 2; dragEdges = edges;
+            float s; Rect f = widgetRect(idx, s);
+            dragStartRect = { f.x - canvas.x, f.y - canvas.y, f.w, f.h };
+            dragPxX = x - canvas.x; dragPxY = y - canvas.y;
+            auto& ow = st.home.widgets[idx];
+            origWX = ow.x; origWY = ow.y; origWS = ow.wscale; origHS = ow.hscale; origHasW = ow.hasW; origHasH = ow.hasH;
+            selectedWidget = idx; guideX = guideY = -1;
+        }
+    } else if (activeCmd.rfind(L"sc:run:", 0) == 0) {
+        dragShortcut = _wtoi(activeCmd.c_str() + 7); dragShortcutX = x; dragShortcutY = y;
     }
     invalidate();
 }
@@ -514,7 +741,14 @@ void App::mouseUpAt(float x, float y, int button) {
     if (button == 2) return;
     bool wasDown = mouseDown; std::wstring cmd = activeCmd;
     mouseDown = false; activeCmd.clear();
-    if (dragMode) { dragMode = 0; dragWidget = -1; saveSettingsNow(); invalidate(); return; }
+    if (dragShortcut >= 0) {
+        int idx = dragShortcut; dragShortcut = -1;
+        bool moved = std::fabs(x - dragShortcutX) + std::fabs(y - dragShortcutY) > 8;
+        if (!moved && idx >= 0 && idx < (int)shortcuts.size()) runShortcut(idx);
+        else if (moved) toast(L"已调整快捷方式顺序");
+        invalidate(); return;
+    }
+    if (dragMode) { dragMode = 0; dragWidget = -1; dragEdges = 0; guideX = guideY = -1; saveSettingsNow(); invalidate(); return; }
     if (cmd.rfind(L"vol:", 0) == 0) { volDragging = false; invalidate(); return; }
     if (wasDown && !cmd.empty()) { const Hot* h = hit(x, y); if (h && h->cmd == cmd) onClick(cmd); }
     invalidate();
@@ -527,6 +761,13 @@ void App::mouseWheel(float delta) {
 void App::keyDown(WPARAM vk) {
     if (dlg.kind != DLG_NONE) { if (vk == VK_ESCAPE) dialogCancel(); return; }
     if (vk == VK_ESCAPE) {
+        if (dragMode && dragWidget >= 0) {
+            auto& w = st.home.widgets[dragWidget];
+            w.x = origWX; w.y = origWY; w.wscale = origWS; w.hscale = origHS; w.hasW = origHasW; w.hasH = origHasH;
+            dragMode = 0; dragWidget = -1; dragEdges = 0; guideX = guideY = -1;
+            invalidate(); return;
+        }
+        if (fullscreen) { st.displayId.clear(); saveSettingsNow(); returnToWindow(); toast(L"已返回一般窗口"); return; }
         if (page == PG_GAME) setPage(PG_HOME);
         else if (page == PG_SETTINGS || page == PG_SHORTCUTS) setPage(PG_HOME);
     } else if (vk == VK_F5) { invalidate(); }
@@ -555,6 +796,9 @@ void App::onClick(const std::wstring& cmd) {
     if (cmd == L"home:custom") { POINT pt; GetCursorPos(&pt); openHomeCustomMenu((float)pt.x, (float)pt.y); return; }
     if (cmd == L"sc:addweb") { openDialog(DLG_WEBSITE, -1, L"日常"); return; }
     if (cmd == L"sc:add") { openDialog(DLG_SHORTCUT, -1, L"日常"); return; }
+    if (cmd == L"sc:layout") { st.scLayoutHorizontal = !st.scLayoutHorizontal; saveSettingsNow(); invalidate(); return; }
+    if (cmd == L"sc:export") { exportShortcuts(); return; }
+    if (cmd == L"sc:import") { importShortcuts(); return; }
     if (cmd.rfind(L"sc:run:", 0) == 0) { runShortcut(_wtoi(cmd.c_str() + 7)); return; }
     if (cmd.rfind(L"sc:del:", 0) == 0) {
         int idx = _wtoi(cmd.c_str() + 7); if (idx < 0 || idx >= (int)shortcuts.size()) return;
@@ -568,7 +812,49 @@ void App::onClick(const std::wstring& cmd) {
         if (const DisplayInfo* d = displayById(dls, cmd.substr(12))) applyDisplay(*d, true);
         return;
     }
+    if (cmd == L"set:window") { st.displayId.clear(); saveSettingsNow(); returnToWindow(); toast(L"已返回一般窗口"); return; }
     if (cmd == L"set:startup") { setStartup(!startupEnabled()); toast(startupEnabled() ? L"已开启开机启动" : L"已关闭开机启动"); return; }
+    if (cmd == L"set:weatherkey") { openDialog(DLG_WEATHERKEY, -1); return; }
+    if (cmd == L"set:weatherclear") { st.weatherKey.clear(); sysWeatherConfigure(L""); saveSettingsNow(); toast(L"已清除和风天气 Key"); return; }
     if (cmd == L"set:opendata") { ShellExecuteW(nullptr, L"open", dataDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
     if (cmd == L"set:exit") { openDialog(DLG_CONFIRM, 4, L"退出 Secondary？后台监测与热键将停止。"); return; }
+}
+
+void App::openBackgroundPicker() {
+    wchar_t file[MAX_PATH * 2] = {};
+    OPENFILENAMEW of{ sizeof(of) };
+    of.hwndOwner = hwnd;
+    of.lpstrFilter = L"图片文件\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp\0所有文件\0*.*\0";
+    of.lpstrFile = file; of.nMaxFile = MAX_PATH * 2;
+    of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    if (GetOpenFileNameW(&of)) {
+        st.home.mediaPath = file; st.home.background = L"Image"; bgImage.reset(); bgImagePath.clear();
+        saveSettingsNow(); invalidate(); toast(L"已设置首页背景图片");
+    } else if (st.home.mediaPath.empty()) {
+        st.home.background = L"Static"; saveSettingsNow(); invalidate();
+    }
+}
+void App::exportShortcuts() {
+    wchar_t file[MAX_PATH * 2] = {}; wcscpy_s(file, L"shortcuts.json");
+    OPENFILENAMEW of{ sizeof(of) };
+    of.hwndOwner = hwnd; of.lpstrFilter = L"JSON 文件\0*.json\0";
+    of.lpstrFile = file; of.nMaxFile = MAX_PATH * 2;
+    of.lpstrDefExt = L"json"; of.Flags = OFN_OVERWRITEPROMPT;
+    if (GetSaveFileNameW(&of)) {
+        if (saveShortcutsTo(file, shortcuts)) toast(L"已导出 " + std::to_wstring(shortcuts.size()) + L" 个快捷方式");
+        else toast(L"导出失败");
+    }
+}
+void App::importShortcuts() {
+    wchar_t file[MAX_PATH * 2] = {};
+    OPENFILENAMEW of{ sizeof(of) };
+    of.hwndOwner = hwnd; of.lpstrFilter = L"JSON 文件\0*.json\0";
+    of.lpstrFile = file; of.nMaxFile = MAX_PATH * 2;
+    of.Flags = OFN_FILEMUSTEXIST;
+    if (GetOpenFileNameW(&of)) {
+        auto list = loadShortcutsFrom(file);
+        if (list.empty()) { toast(L"导入失败：文件中没有有效的快捷方式"); return; }
+        shortcuts = list; saveShortcutsNow(); invalidate();
+        toast(L"已导入 " + std::to_wstring(shortcuts.size()) + L" 个快捷方式");
+    }
 }

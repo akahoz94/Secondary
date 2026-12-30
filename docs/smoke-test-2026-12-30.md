@@ -1,0 +1,43 @@
+# 2026-12-30 前后端全量检查与冒烟测试（最终轮）
+
+## 检查范围
+
+- **前端**：Win32 原生版（首页、快捷启动、性能监测、设置、**17 个组件**、对话框、托盘、导航）；WPF 原版 `Secondary.App`；Linux Avalonia 版 `Secondary.Linux`。
+- **后端 / 数据 / 系统层**：`Secondary.Core`、`Secondary.Shared`、`Secondary.Windows`、`Secondary.Connect`、`Secondary.Diagnostics`、`Secondary.SensorHelper`；原生版 C++ 系统层（`sys.cpp` 采样/WASAPI/HTTP、`icons.cpp` Shell 图标与 favicon、`media_bt.cpp` SMTC/BLE、`brightness.cpp` DDC/CI 亮度、`displays.cpp` 多显示器、`model.cpp` 配置持久化、`main.cpp` 消息循环/托盘/单实例）。
+
+## 本轮新增与修复
+
+1. **屏幕亮度组件 `Brightness`**：参考本机 PowerToys PowerDisplay 的 DDC/CI 路径，使用 `GetNumberOfPhysicalMonitorsFromHMONITOR` + `GetPhysicalMonitorsFromHMONITOR` + `GetMonitorCapabilities` + `GetMonitorBrightness` / `SetMonitorBrightness` 读取与调节目标显示器亮度；本机实测 `DDC/CI 15%`（物理范围 0–100）。UI 显示百分比、显示器名称、DDC/CI 徽标、亮度条、−/＋/刷新按钮，支持点击亮度条直接设定。不支持的显示器明确显示「无法读取屏幕亮度 / 当前显示器需支持 DDC/CI」。
+   - 曾尝试 WMI 回退，但静态链接 `wbemuuid.lib` 会额外拉入 `WMICLNT.dll` / COM 代理桩约 30 MiB 工作集，且本机 WMI 亮度接口返回「不支持」，故移除以保持最低内存目标。
+2. **常驻屏幕选择**：`displays.cpp` 枚举显示器并兼容 WPF `DisplayId`；设置页「外观」与托盘「选择显示器」子菜单可切换，启动时按保存的 `DisplayId` 定位窗口，`WM_DISPLAYCHANGE` 自动重新应用。
+3. **X 关闭按钮改为原版行为**：点 X 取消关闭，窗口留在原屏幕、托盘常驻；真正退出仅托盘「退出 Secondary」或设置页「退出 Secondary」。
+4. **浅色主题纸张感**：画布/卡片/导航/Dock 全部改暖米黄，去掉投影，与深色主题一样保持沉浸融合。
+5. 此前轮次修复：WPF / Linux 前端「未提供演出者」→「未提供歌手」；媒体封面只在曲目变化时复制；`--measure` trace 无条件写出；`--smoke` 端到端入口。
+
+## 构建结果
+
+| 目标 | 结果 |
+|---|---|
+| 原生版 `native/build.bat`（MSVC 14.51，C++20 /MT /O1 /Os /LTCG） | 成功，619,520 B（604.9 KB） |
+| 整个 .NET 解决方案 `Secondary.slnx`（11 个项目，dotnet 10.0.401） | 上一轮成功，0 警告 0 错误；本轮未重跑（SDK 10.0.401 当前缺失） |
+
+## 冒烟与测试结果
+
+| 项目 | 结果 |
+|---|---|
+| 原生版 `--smoke`（端到端 39 项，含亮度读取/组件渲染/显示器选择/X 取消关闭） | **39 PASS / 0 FAIL** |
+| 原生版 `--selftest`（11 项） | **11 PASS / 0 FAIL** |
+| `Secondary.Tests`（后端/核心/连接/本地化） | 上一轮 **451 tests passed**；本轮未重跑（本机当前未安装 `global.json` 要求的 .NET SDK 10.0.401，仅存 7.0.305 / 8.0.425） |
+| `Secondary.Linux.Tests`（Linux 外壳无头检查） | 上一轮 **375 checks passed**；本轮未重跑（同上） |
+| `Secondary.UiTests`（WPF UI/布局/交互） | 上一轮 **6308 assertions passed**（80 种视口/缩放/主题组合）；本轮未重跑（同上） |
+| 单实例 | 首进程窗口正常；第二进程立即退出（exit=0），首进程存活 |
+| 后台启动 `--background` | 进程存活、无主窗口（托盘模式） |
+| 视觉快照 | 深/浅色屏幕亮度组件、四页、620×620 窄窗口、媒体+蓝牙组件页均目检正常，无文字截断 |
+
+冒烟实测资源：WASAPI 正常（7 个会话）、shell 图标解码正常、性能页 CPU/温度/硬盘采样正常、蓝牙设备电量可读、媒体会话可读、DDC/CI 亮度可读（15%）、3 块显示器枚举正常；亮度读取仅增加约 0.06 MiB 工作集。稳态私有内存约 15–25 MiB，空闲工作集约 18 MiB；冒烟峰值工作集 73.85 MiB（同时加载 4 页 GDI+ 缓冲、WinRT 媒体/蓝牙与 Shell 图标），9 线程。
+
+## 已知未覆盖范围（非缺陷）
+
+- 仓库 `README.md`、`docs/*.md` 仍是原版繁体中文历史文档；本次只修正了实际前端 UI 文案。
+- Linux 版仅在 Windows 上通过无头测试验证，未在真实 Linux 桌面运行。
+- 本机当前运行的仍是旧 WPF v1.5.7，原生版尚未替换安装、开机自启未切换；GitHub fork 也未推送。

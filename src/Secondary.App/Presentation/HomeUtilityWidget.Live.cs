@@ -173,7 +173,7 @@ public sealed partial class HomeUtilityWidget
             return;
         }
         mediaTitle!.Text = string.IsNullOrWhiteSpace(media.Title) ? ("未提供标题") : media.Title;
-        mediaArtist!.Text = string.IsNullOrWhiteSpace(media.Artist) ? ("未提供演出者") : media.Artist;
+        mediaArtist!.Text = string.IsNullOrWhiteSpace(media.Artist) ? ("未提供歌手") : media.Artist;
         mediaState!.Text = ("主机 · ") + (media.Playing ? ("播放中") : ("已暂停"));
         mediaToggle!.Content = media.Playing ? "\uE769" : "\uE768";
         mediaPrevious!.IsEnabled = !mediaControlling && media.CanPrevious;
@@ -228,7 +228,7 @@ public sealed partial class HomeUtilityWidget
             if (disposed || !widgetActive || request.IsCancellationRequested) return;
             var playback = snapshot.Playback!;
             mediaTitle!.Text = string.IsNullOrWhiteSpace(props.Title) ? ("未提供标题") : props.Title;
-            mediaArtist!.Text = string.IsNullOrWhiteSpace(props.Artist) ? ("未提供演出者") : props.Artist;
+            mediaArtist!.Text = string.IsNullOrWhiteSpace(props.Artist) ? ("未提供歌手") : props.Artist;
             mediaState!.Text = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ? ("播放中") : ("已暂停");
             mediaToggle!.Content = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ? "\uE769" : "\uE768";
             mediaPrevious!.IsEnabled = !mediaControlling && playback.Controls.IsPreviousEnabled;

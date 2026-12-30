@@ -170,7 +170,7 @@ public sealed partial class UtilityWidget
                 return;
             }
             mediaTitle!.Text = string.IsNullOrWhiteSpace(snapshot.Title) ? "未提供标题" : snapshot.Title;
-            mediaArtist!.Text = string.IsNullOrWhiteSpace(snapshot.Artist) ? "未提供演出者" : snapshot.Artist;
+            mediaArtist!.Text = string.IsNullOrWhiteSpace(snapshot.Artist) ? "未提供歌手" : snapshot.Artist;
             mediaState!.Text = (MainMedia ? "主机 · " : "") + (snapshot.Playing ? "播放中" : "已暂停");
             mediaToggleIcon!.Data = Geometry.Parse(snapshot.Playing ? Glyphs.Pause : Glyphs.Play);
             mediaPrevious!.IsEnabled = !mediaControlling && snapshot.CanPrevious;

@@ -4,3 +4,10 @@
 artifacts/
 dotnet-install.ps1
 .vs/
+
+# GPUI prototype build artifacts
+gpui-proto/target/
+gpui-proto/vendor/
+
+# Native Win32 build output
+native/build/
